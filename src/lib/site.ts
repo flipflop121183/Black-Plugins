@@ -24,7 +24,7 @@ export const products: Product[] = [
     id: "bass",
     name: "808 BASS",
     kind: "Bass instrument",
-    badge: "Best seller",
+    badge: "Low-end design",
     blurb: "Chest-rattling 808s with glide, drive and sub control in one window.",
     features: ["Tuned sub + punch layer", "Glide & portamento", "Multi-stage drive"],
     price: 49,
@@ -66,10 +66,12 @@ export const site = {
   /** Large hero picture, as a path under /public. Same rule as Product.image. */
   heroImage: undefined as string | undefined,
   heroProduct: "ZEUS",
-  version: "v2.1 · 96k",
-  supportEmail: "support@example.com",
-  instagram: "https://instagram.com/",
-  youtube: "https://youtube.com/",
+  version: "Product preview",
+  // Enable only after real payment links, fulfillment, licensing and support are verified.
+  checkoutEnabled: false,
+  supportEmail: "",
+  instagram: "",
+  youtube: "",
   /**
    * Where the "10% off" email form posts (a form endpoint from your email
    * provider). While this is empty the signup section is not shown, so the
@@ -89,21 +91,21 @@ export const daws = [
   "Bitwig",
 ];
 
-export const faqs: { q: string; a: string }[] = [
-  {
-    q: "Which formats and DAWs are supported?",
-    a: "VST3, AU, AAX and CLAP on macOS 11+ (Apple Silicon native) and Windows 10/11. Works in FL Studio, Ableton Live, Logic, Pro Tools, Cubase, Studio One, Reaper, Bitwig and more.",
-  },
-  {
-    q: "Is there a free trial?",
-    a: "Yes. Every plugin has a fully functional 14-day trial. No account required to download.",
-  },
-  {
-    q: "How many machines can I activate?",
-    a: "Three machines per license. Deactivate from your account page anytime to move to a new computer.",
-  },
-  {
-    q: "Do you offer refunds?",
-    a: "30-day money-back guarantee, no questions asked. Email support and we'll process it within 48 hours.",
-  },
+export const faqs = [
+  { q: "When can I purchase?", a: "This catalog is a product preview. Checkout will open after payment and delivery have been verified." },
+  { q: "Which formats and DAWs are supported?", a: "Final compatibility, operating system requirements and tested DAW versions will be published before release. Check those requirements before purchasing." },
+  { q: "Will trials and licenses be available?", a: "Trial availability, activation limits and license terms will be confirmed with the release." },
+  { q: "How do I get support or request a refund?", a: "Verified contact details and purchase terms will be published before checkout opens." },
 ];
+
+export function canCheckout(url: string): boolean {
+  if (!site.checkoutEnabled) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname === "buy.stripe.com" &&
+      !parsed.username && !parsed.password && !parsed.port &&
+      /^\/[A-Za-z0-9]+$/.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}

@@ -1,7 +1,7 @@
 import { Logo } from "@/components/Logo";
 import { OrderBuilder } from "@/components/OrderBuilder";
 import { ProductShot } from "@/components/ProductShot";
-import { bundle, daws, faqs, products, site } from "@/lib/site";
+import { bundle, canCheckout, faqs, products, site } from "@/lib/site";
 
 const fullPrice = products.reduce((t, p) => t + p.price, 0);
 const saving = Math.round(((fullPrice - bundle.price) / fullPrice) * 100);
@@ -16,7 +16,7 @@ const jsonLd = {
     category: p.kind,
     brand: { "@type": "Brand", name: site.name },
     ...(p.image ? { image: site.url + p.image } : {}),
-    offers: { "@type": "Offer", price: p.price, priceCurrency: "USD", url: p.checkoutUrl },
+    ...(canCheckout(p.checkoutUrl) ? { offers: { "@type": "Offer", price: p.price, priceCurrency: "USD", url: p.checkoutUrl } } : {}),
   })),
 };
 
@@ -37,34 +37,34 @@ export default function Home() {
           <a href="#faq">FAQ</a>
         </nav>
         <a className="btn btn-gold btn-sm" href="#bundle">
-          Shop now
+          Explore bundle
         </a>
       </header>
 
       <main id="top">
+        {!site.checkoutEnabled && <div className="launch-strip"><span className="status-dot" /> <strong>Product preview</strong><span>Explore the collection. Checkout is not open yet.</span></div>}
         <section className="wrap hero">
           <div className="hero-copy">
-            <p className="tag">Launch pricing · bundle all three, save {saving}%</p>
+            <p className="tag">Collection pricing preview · save {saving}%</p>
             <h1>
-              Plugins that make your mix <em>glow.</em>
+              Make every frequency <em>count.</em>
             </h1>
             <p className="lede">
-              Three studio-grade instruments and tools built for producers who need the low end to hit
-              and the melody to sit.
+              Shape the low end. Build your signature sound. Find the key. Three focused tools for the modern producer.
             </p>
             <div className="actions">
-              <a className="btn btn-gold" href={bundle.checkoutUrl}>
-                Get the collection · ${bundle.price}
+              <a className="btn btn-gold" href={canCheckout(bundle.checkoutUrl) ? bundle.checkoutUrl : "#bundle"}>
+                Explore the collection · ${bundle.price}
               </a>
               <a className="btn btn-ghost" href="#plugins">
-                Start a 14-day trial
+                Compare plugins
               </a>
             </div>
-            <p className="mono muted">VST3 · AU · AAX · CLAP — macOS 11+ and Windows 10/11</p>
+            <p className="mono muted">Release compatibility and trial details will be confirmed before launch.</p>
           </div>
           <div className="hero-art">
             <div className="glow" aria-hidden="true" />
-            <ProductShot hero src={site.heroImage} label={`${site.heroProduct} hero screenshot`} />
+            <ProductShot hero product="zeus" src={site.heroImage} label={`${site.heroProduct} interface`} />
             <div className="hero-caption mono muted">
               <span>{site.heroProduct} · Flagship synthesizer</span>
               <span>{site.version}</span>
@@ -72,20 +72,11 @@ export default function Home() {
           </div>
         </section>
 
-        <div className="marquee" aria-hidden="true">
-          <div className="marquee-track">
-            {[...daws, ...daws].map((d, i) => (
-              <span key={i}>{d}</span>
-            ))}
-          </div>
-        </div>
-        <p className="sr-only">Works in {daws.join(", ")}.</p>
-
-        <section className="wrap stats" aria-label="At a glance">
-          <div><strong>{products.length}</strong>Plugins</div>
-          <div><strong>14-day</strong>Free trials</div>
-          <div><strong>4</strong>Formats</div>
-          <div><strong>0</strong>Subscriptions</div>
+        <section className="wrap stats" aria-label="Collection at a glance">
+          <div><strong>{products.length}</strong>Focused tools</div>
+          <div><strong>${fullPrice}</strong>Individual total</div>
+          <div><strong>${bundle.price}</strong>Collection preview</div>
+          <div><strong>${fullPrice - bundle.price}</strong>Bundle savings</div>
         </section>
 
         <section id="plugins" className="wrap products">
@@ -94,8 +85,8 @@ export default function Home() {
             <h2>Three ways to sound expensive</h2>
           </div>
           {products.map((p, i) => (
-            <article key={p.id} className="product">
-              <ProductShot src={p.image} label={`${p.name} interface screenshot`} />
+            <article key={p.id} id={p.id} className="product">
+              <ProductShot product={p.id} src={p.image} label={`${p.name} interface`} />
               <div className="product-copy">
                 <p className="eyebrow">
                   0{i + 1} · {p.kind} · {p.badge}
@@ -109,12 +100,10 @@ export default function Home() {
                 </ul>
                 <div className="buy">
                   <span className="price">${p.price}</span>
-                  <a className="btn btn-gold btn-sm" href={p.checkoutUrl}>
-                    Buy {p.name}
+                  <a className="btn btn-gold btn-sm" href={canCheckout(p.checkoutUrl) ? p.checkoutUrl : "#bundle"}>
+                    {canCheckout(p.checkoutUrl) ? `Buy ${p.name}` : "Compare pricing"}
                   </a>
-                  <a className="text-link" href="#faq">
-                    Try free for 14 days
-                  </a>
+                  <a className="text-link" href="#faq">Release details</a>
                 </div>
               </div>
             </article>
@@ -123,30 +112,22 @@ export default function Home() {
 
         <section id="why" className="wrap why">
           <div className="head">
-            <p className="eyebrow">Why producers switch</p>
-            <h2>Analog soul. Zero friction.</h2>
+            <p className="eyebrow">Designed around the workflow</p>
+            <h2>From idea to finished track.</h2>
             <p className="lede">
-              We obsess over the two things that actually matter: how it sounds at 2am and whether it
-              slows you down getting there.
+              Choose the tool that fits your session, or build a complete production toolkit.
             </p>
           </div>
           <div className="cards">
-            <div className="card">
-              <h3>Component modeling</h3>
-              <p>Circuits solved per-sample. Transformers saturate, tubes bloom, nothing is faked.</p>
-            </div>
-            <div className="card">
-              <h3>Resizable GPU UI</h3>
-              <p>Crisp at any size, any display. Dark palette tuned for long sessions.</p>
-            </div>
-            <div className="card">
-              <h3>Featherweight CPU</h3>
-              <p>Under 1.5% per instance on an M-series laptop. Stack dozens.</p>
-            </div>
-            <div className="card">
-              <h3>Own it forever</h3>
-              <p>Perpetual license, 3 activations, free updates. No subscription, ever.</p>
-            </div>
+            <div className="card"><p className="eyebrow">01 / Low end</p><h3>808 BASS</h3><p>Build basslines with punch and controlled glide.</p><a href="#bass">Explore bass →</a></div>
+            <div className="card"><p className="eyebrow">02 / Sound design</p><h3>ZEUS</h3><p>Explore leads, pads and expressive textures.</p><a href="#zeus">Explore synth →</a></div>
+            <div className="card"><p className="eyebrow">03 / Analysis</p><h3>KEY DETECT</h3><p>Find the tonal center of your samples and loops.</p><a href="#key">Explore analysis →</a></div>
+          </div>
+          <div className="comparison">
+            <table><caption>Find your fit · catalog pricing in USD</caption><thead><tr><th scope="col">Plugin</th><th scope="col">Workflow</th><th scope="col">Price</th></tr></thead><tbody>
+              {products.map(p => <tr key={p.id}><th scope="row"><a href={`#${p.id}`}>{p.name}</a></th><td>{p.kind}</td><td>${p.price}</td></tr>)}
+              <tr className="comparison-bundle"><th scope="row"><a href="#bundle">Complete Collection</a></th><td>All three tools</td><td>${bundle.price}</td></tr>
+            </tbody></table>
           </div>
         </section>
 
@@ -192,11 +173,12 @@ export default function Home() {
 
       <footer className="wrap footer">
         <span className="brand">{site.name}</span>
-        <span className="mono">VST3 · AU · AAX · CLAP</span>
+        <span className="mono">Independent music production tools</span>
         <nav aria-label="Footer" className="links">
-          <a href={site.instagram}>Instagram</a>
-          <a href={site.youtube}>YouTube</a>
-          <a href={`mailto:${site.supportEmail}`}>Support</a>
+          {site.instagram && <a href={site.instagram}>Instagram</a>}
+          {site.youtube && <a href={site.youtube}>YouTube</a>}
+          {site.supportEmail && <a href={`mailto:${site.supportEmail}`}>Support</a>}
+          <a href="#faq">Release information</a>
         </nav>
       </footer>
     </>

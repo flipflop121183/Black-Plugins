@@ -31,3 +31,9 @@ Everything editable is in `src/lib/site.ts`:
 - **Email signup** — set `newsletterAction` to your email provider's form
   endpoint to show the "10% off" section. It stays hidden while empty.
 - **Prices, copy, FAQ** — plain text in the same file.
+
+## Storefront preview safety
+
+Checkout defaults to disabled in `src/lib/site.ts`. Do not enable until all live Stripe links, fulfillment, licensing, compatibility, support and purchase terms are verified. Test links are blocked even if checkout is enabled. The thank-you route is a return page, not payment verification. The generated product graphics are abstract artwork and must not be represented as screenshots. Replace them with verified interface captures when available.
+
+Manual acceptance: test every combination of the three product choices (8 states); confirm totals 0/49/99/29/119/78/119/119 as appropriate, compare bundle pricing, check keyboard operation at 390 and 1440 pixels, ensure no test checkout links are actionable and direct visits to /thank-you do not claim payment success.
