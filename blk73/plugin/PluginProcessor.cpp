@@ -152,17 +152,17 @@ void Blk73Processor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
         buffer.clear(ch, 0, n);
 }
 
-double Blk73Processor::eqMagnitudeDb(double hz) const
+blk73::Eq Blk73Processor::currentEq(double sampleRate) const
 {
     blk73::Eq eq;
-    eq.prepare(192000.0);
+    eq.prepare(sampleRate);
     const auto c = readParams();
     eq.setEnabled(c.eqIn);
     eq.setHpf(c.hpfIdx);
     eq.setLow(c.lowIdx, c.lowDb);
     eq.setMid(c.midIdx, c.midDb);
     eq.setHigh(c.highDb);
-    return eq.magnitudeDb(hz);
+    return eq;
 }
 
 void Blk73Processor::getStateInformation(MemoryBlock& destData)

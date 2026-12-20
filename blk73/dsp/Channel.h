@@ -50,6 +50,7 @@ public:
     void snapParams() {
         gainLin = targetGainLin();
         autoMix = target.autoGain ? 1.0 : 0.0;
+        micMix = target.mic ? 1.0 : 0.0;
         untilEqUpdate = 0;
         current = target;
         applyEq(true);
@@ -58,6 +59,7 @@ public:
     void process(float* data, int n) {
         const double gTarget = targetGainLin();
         const double autoTarget = target.autoGain ? 1.0 : 0.0;
+        const double micTarget = target.mic ? 1.0 : 0.0;
         for (int i = 0; i < n; ++i) {
             // EQ glides advance every kChunk samples counted across calls, so their speed and the
             // output do not depend on the host's block size.
@@ -65,7 +67,11 @@ public:
             gainLin += (gTarget - gainLin) * smoothCoef;
             autoMix += (autoTarget - autoMix) * smoothCoef;
             double x = data[i] * kUnitsPerFullScale;
-            if (target.mic) x = inputXfmr.process(x);
+            // The input transformer always runs, so its flux tracks the signal (and decays in
+            // silence) while Line is selected; Mic crossfades its output in and out.
+            micMix += (micTarget - micMix) * smoothCoef;
+            const double xf = inputXfmr.process(x);
+            x += (xf - x) * micMix;
             x = preamp.process(x * gainLin);
             x = eq.process((float) x);
             x = outputStage.process(x);
@@ -102,7 +108,7 @@ private:
         eq.setHigh(current.highDb);
     }
 
-    double fs = 48000.0, smoothCoef = 0.01, gainLin = 1.0, autoMix = 0.0;
+    double fs = 48000.0, smoothCoef = 0.01, gainLin = 1.0, autoMix = 0.0, micMix = 0.0;
     int untilEqUpdate = 0;
     float eqStep = 0.1f;
     ChannelParams target, current;

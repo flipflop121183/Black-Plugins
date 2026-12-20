@@ -194,3 +194,41 @@ TEST(auto_gain_toggle_is_smoothed) {
     for (size_t i = half; i < half + 4000; ++i) atSwitch = std::max(atSwitch, std::fabs(y[i] - y[i - 1]));
     CHECK(atSwitch < 1.05f * steadyBefore);
 }
+
+// ── Codex review: Mic toggle ────────────────────────────────────────────────
+TEST(mic_reengaged_on_silence_is_silent) {
+    // Stop a hot 40 Hz note anywhere in its cycle, sit in Line on silence, re-engage Mic.
+    float worst = 0;
+    for (int off = 0; off < 4410; off += 147) {
+        ChannelParams p; p.mic = true; p.eqIn = false;
+        Channel c; c.prepare(kFs); c.setParams(p); c.snapParams();
+        std::vector<float> b((size_t) kFs + (size_t) off);
+        for (size_t i = 0; i < b.size(); ++i) b[i] = 0.5f * (float) std::sin(2 * M_PI * 40.0 * (double) i / kFs);
+        c.process(b.data(), (int) b.size());
+        p.mic = false; c.setParams(p);
+        std::vector<float> z((size_t) kFs * 2, 0.0f);
+        c.process(z.data(), (int) z.size());
+        p.mic = true; c.setParams(p);
+        std::vector<float> s((size_t) kFs / 5, 0.0f);
+        c.process(s.data(), (int) s.size());
+        for (float v : s) worst = std::max(worst, std::fabs(v));
+    }
+    CHECK(worst < 1e-4f); // below −80 dBFS
+}
+
+TEST(mic_toggle_while_playing_is_smooth) {
+    ChannelParams p; p.mic = false; p.eqIn = false;
+    Channel c; c.prepare(kFs); c.setParams(p); c.snapParams();
+    const double hz = 60.0;
+    const size_t half = (size_t) (kFs * 0.5 + kFs / (4.0 * hz)), n = half * 2;
+    std::vector<float> y(n);
+    for (size_t i = 0; i < n; ++i) y[i] = (float) (0.5 * std::sin(2 * M_PI * hz * (double) i / kFs));
+    c.process(y.data(), (int) half);
+    p.mic = true; c.setParams(p);
+    c.process(y.data() + half, (int) half);
+    float steady = 0, atSwitch = 0;
+    for (size_t i = half - 20000; i < half; ++i) steady = std::max(steady, std::fabs(y[i] - y[i - 1]));
+    for (size_t i = n - 20000; i < n; ++i) steady = std::max(steady, std::fabs(y[i] - y[i - 1]));
+    for (size_t i = half; i < half + 4000; ++i) atSwitch = std::max(atSwitch, std::fabs(y[i] - y[i - 1]));
+    CHECK(atSwitch < 1.5f * steady);
+}
