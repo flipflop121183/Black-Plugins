@@ -8,8 +8,9 @@
 
 namespace blk73 {
 
-// Padé [7/6] tanh: ~1e-6 accurate inside ±5 and exactly saturating outside. About 5x faster
-// than std::tanh, which dominates the cost of the saturation stages at 4x-8x oversampling.
+// Padé [7/6] tanh, clamped to ±1. Error stays under 1e-6 for |x| < 3 and peaks near 1e-4 at
+// |x| ≈ 5, where the clamp leaves a tiny slope kink (inaudible). Several times faster than
+// std::tanh, which dominated the cost of the saturation stages at 4x-8x oversampling.
 inline double fastTanh(double x) {
     if (x > 5.0) return 1.0;
     if (x < -5.0) return -1.0;

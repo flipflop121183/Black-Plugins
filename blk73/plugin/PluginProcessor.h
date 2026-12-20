@@ -22,7 +22,9 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    // The 35 Hz resonant shelf, transformer flux integrators and DC blockers ring after the input
+    // stops; 0.5 s keeps everything past the tail more than 60 dB down (tail_length_covers_ringing).
+    double getTailLengthSeconds() const override { return 0.5; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -35,8 +37,9 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // EQ curve of the current settings, for the editor (message thread).
-    double eqMagnitudeDb(double hz) const;
+    // EQ of the current settings, for the editor's curve (message thread). Build once per paint.
+    blk73::Eq currentEq(double sampleRate) const;
+    double eqMagnitudeDb(double hz) const { return currentEq(192000.0).magnitudeDb(hz); }
 
 private:
     static constexpr int kQualities = 3; // 2x, 4x, 8x

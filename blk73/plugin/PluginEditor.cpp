@@ -80,10 +80,11 @@ void blk73::ui::CurveView::paint(Graphics& g)
     g.drawHorizontalLine((int) yFor(0), r.getX(), r.getRight());
 
     Path curvePath;
+    const auto eq = proc.currentEq(192000.0); // one EQ per repaint, not one per pixel
     const int n = jmax(2, (int) r.getWidth());
     for (int i = 0; i < n; ++i) {
         const float hz = std::exp(lo + (hi - lo) * (float) i / (float) (n - 1));
-        const float db = jlimit(-range, range, (float) proc.eqMagnitudeDb(hz));
+        const float db = jlimit(-range, range, (float) eq.magnitudeDb(hz));
         const Point<float> pt { r.getX() + (float) i, yFor(db) };
         if (i == 0) curvePath.startNewSubPath(pt); else curvePath.lineTo(pt);
     }

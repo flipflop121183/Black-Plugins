@@ -250,6 +250,32 @@ static void report_cpu() {
     }
 }
 
+static void tail_length_covers_ringing() {
+    // After an impulse, everything past the reported tail must be 60 dB below the peak.
+    Blk73Processor p;
+    configure(p);
+    setParam(p, blk73::ids::lowFreq, 1.0f);   // 35 Hz resonant shelf: the longest ringer
+    setParam(p, blk73::ids::lowGain, 16.0f);
+    setParam(p, blk73::ids::mix, 100.0f);
+    p.prepareToPlay(44100.0, 512);
+    const double tail = p.getTailLengthSeconds();
+    EXPECT(tail > 0.0);
+    AudioBuffer<float> b(2, 44100 * 2);
+    b.clear();
+    b.setSample(0, 0, 0.5f); b.setSample(1, 0, 0.5f);
+    const auto out = render(p, b, { 512 });
+    float peak = 0, after = 0;
+    const int tailEnd = p.getLatencySamples() + (int) std::ceil(tail * 44100.0);
+    for (int i = 0; i < out.getNumSamples(); ++i) {
+        const float v = std::abs(out.getSample(0, i));
+        peak = jmax(peak, v);
+        if (i >= tailEnd) after = jmax(after, v);
+    }
+    std::printf("  tail %.2f s, residual after tail %.1f dB\n", tail,
+                (double) Decibels::gainToDecibels(after / peak, -200.0f));
+    EXPECT(after < peak * 1e-3f);
+}
+
 int main() {
     ScopedJuceInitialiser_GUI juce;
     struct { const char* name; void (*fn)(); } tests[] = {
@@ -263,6 +289,7 @@ int main() {
         { "layouts", layouts },
         { "state_round_trip", state_round_trip },
         { "editor_renders_and_resizes", editor_renders_and_resizes },
+        { "tail_length_covers_ringing", tail_length_covers_ringing },
         { "report_cpu", report_cpu },
     };
     for (auto& t : tests) {
