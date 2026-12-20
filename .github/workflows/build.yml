@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-14, windows-2022]
+        os: [ubuntu-22.04, macos-latest, windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -58,8 +58,9 @@ jobs:
             Windows) asset=pluginval_Windows.zip; bin=./pluginval.exe ;;
           esac
           curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/latest/download/$asset"
-          unzip -q pv.zip
-          vst3=$(find build -name "BLK-73.vst3" -maxdepth 6 | head -1)
+          # Git Bash on Windows has no unzip; the runner image ships 7-Zip.
+          if [ "$RUNNER_OS" = "Windows" ]; then 7z x -y pv.zip > /dev/null; else unzip -q pv.zip; fi
+          vst3=$(find build -maxdepth 6 -name "BLK-73.vst3" | head -1)
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a $bin --strictness-level 10 --validate-in-process --validate "$vst3"
           else
