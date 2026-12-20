@@ -1,0 +1,118 @@
+#include "Check.h"
+#include "Channel.h"
+#include <vector>
+
+using blk73::Channel;
+using blk73::ChannelParams;
+static constexpr double kFs = 176400.0;
+
+// Run a sine through a fresh channel and return harmonic amplitudes H1..H5 (linear, from Goertzel).
+static std::array<double, 6> harmonics(const ChannelParams& p, double hz, double dbfs) {
+    Channel c; c.prepare(kFs); c.setParams(p); c.snapParams();
+    const int settle = (int) kFs, len = (int) std::lround(kFs / hz) * (int) std::ceil(hz / 4.0); // ~0.25 s, whole cycles
+    std::vector<float> buf((size_t) (settle + len));
+    const double a = std::pow(10.0, dbfs / 20.0);
+    for (size_t n = 0; n < buf.size(); ++n) buf[n] = (float) (a * std::sin(2 * M_PI * hz * (double) n / kFs));
+    c.process(buf.data(), (int) buf.size());
+    std::array<double, 6> h{};
+    for (int k = 1; k <= 5; ++k) {
+        double re = 0, im = 0;
+        for (int n = 0; n < len; ++n) {
+            const double ph = 2 * M_PI * k * hz * n / kFs;
+            re += buf[(size_t) (settle + n)] * std::cos(ph);
+            im += buf[(size_t) (settle + n)] * std::sin(ph);
+        }
+        h[(size_t) k] = 2.0 * std::sqrt(re * re + im * im) / len;
+    }
+    return h;
+}
+static double thd(const std::array<double, 6>& h) {
+    return std::sqrt(h[2] * h[2] + h[3] * h[3] + h[4] * h[4] + h[5] * h[5]) / h[1];
+}
+static ChannelParams lineParams(int gainDb) {
+    ChannelParams p; p.mic = false; p.gainDb = (float) gainDb; p.eqIn = false; return p;
+}
+
+TEST(second_harmonic_dominant) {
+    // Moderate drive: +10 dBu into the preamp (−18 dBFS, +10 gain), well below clipping.
+    auto h = harmonics(lineParams(10), 1000.0, -18.0);
+    CHECK(h[2] > h[3]);
+}
+
+TEST(thd_rises_with_gain) {
+    const double t0 = thd(harmonics(lineParams(0), 1000.0, -12.0));
+    const double t10 = thd(harmonics(lineParams(10), 1000.0, -12.0));
+    const double t20 = thd(harmonics(lineParams(20), 1000.0, -12.0));
+    CHECK(t10 > t0 * 1.5);
+    CHECK(t20 > t10 * 1.5);
+}
+
+TEST(nominal_level_is_clean) {
+    // 0 dBu (−18 dBFS) at unity gain: well under 0.5 % THD, like the hardware at operating level.
+    CHECK(thd(harmonics(lineParams(0), 1000.0, -18.0)) < 0.005);
+}
+
+TEST(transformer_lf_more_distorted) {
+    ChannelParams p = lineParams(0); p.mic = true;
+    const double lf = thd(harmonics(p, 40.0, -12.0));
+    const double mf = thd(harmonics(p, 1000.0, -12.0));
+    CHECK(lf > 4.0 * mf);
+}
+
+TEST(unity_when_neutral) {
+    auto h = harmonics(lineParams(0), 1000.0, -30.0);
+    CHECK_NEAR(20.0 * std::log10(h[1]), -30.0, 0.5);
+}
+
+TEST(auto_gain_compensates) {
+    ChannelParams p = lineParams(10); p.autoGain = true;
+    auto h = harmonics(p, 1000.0, -30.0);
+    CHECK_NEAR(20.0 * std::log10(h[1]), -30.0, 1.5);
+    auto raw = harmonics(lineParams(10), 1000.0, -30.0);
+    CHECK_NEAR(20.0 * std::log10(raw[1]), -20.0, 1.0);
+}
+
+TEST(silence_decays_to_zero) {
+    Channel c; c.prepare(kFs);
+    ChannelParams p; p.mic = true; p.gainDb = 30; p.eqIn = true; p.lowIdx = 1; p.lowDb = 16; p.hpfIdx = 1;
+    c.setParams(p);
+    std::vector<float> buf((size_t) kFs * 3, 0.0f);
+    for (size_t n = 0; n < (size_t) kFs / 10; ++n) buf[n] = (float) std::sin(n * 0.01);
+    c.process(buf.data(), (int) buf.size());
+    float tail = 0;
+    for (size_t n = buf.size() - 1000; n < buf.size(); ++n) tail = std::max(tail, std::fabs(buf[n]));
+    CHECK(tail < 1e-20f);
+}
+
+TEST(gain_step_is_smoothed) {
+    Channel c; c.prepare(kFs);
+    ChannelParams p = lineParams(-20); c.setParams(p); c.snapParams();
+    std::vector<float> dc(4096, 0.05f);
+    c.process(dc.data(), (int) dc.size());
+    const float before = dc.back();
+    p.gainDb = 20; c.setParams(p);
+    std::vector<float> next(4096, 0.05f);
+    c.process(next.data(), (int) next.size());
+    // First sample after a 40 dB jump moves only a small fraction of the way.
+    CHECK(std::fabs(next[0] - before) < 0.05f * 0.1f);
+}
+
+TEST(odd_harmonics_take_over_near_clip) {
+    // Pushed toward clipping (+22 dBu), the stage squares up and odd harmonics grow.
+    auto h = harmonics(lineParams(20), 1000.0, -6.0);
+    CHECK(h[3] > h[2]);
+}
+
+TEST(transformer_transparent_at_high_freq) {
+    ChannelParams p = lineParams(0); p.mic = true;
+    const double mic = thd(harmonics(p, 1000.0, -12.0));
+    const double line = thd(harmonics(lineParams(0), 1000.0, -12.0));
+    CHECK(mic < line * 1.5);
+}
+
+TEST(extreme_settings_stay_finite) {
+    ChannelParams p; p.mic = true; p.gainDb = 30; p.eqIn = true;
+    p.lowIdx = 1; p.lowDb = 16; p.midIdx = 1; p.midDb = 18; p.highDb = 16;
+    auto h = harmonics(p, 50.0, 0.0);
+    CHECK(std::isfinite(h[1]) && h[1] < 10.0);
+}
