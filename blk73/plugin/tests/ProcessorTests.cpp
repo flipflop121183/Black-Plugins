@@ -1,4 +1,5 @@
 // Headless tests for the BLK-73 processor: host-facing behaviour the DSP tests cannot see.
+#include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include <cstdio>
 #include <random>
@@ -155,6 +156,25 @@ static void state_round_trip() {
     }
 }
 
+static void editor_renders_and_resizes() {
+    // Renders the editor (and, with BLK73_SNAPSHOT=<file.png>, saves it for review).
+    Blk73Processor p;
+    configure(p);
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    EXPECT(ed->getWidth() == Blk73Editor::kBaseW && ed->getHeight() == Blk73Editor::kBaseH);
+    ed->setSize(Blk73Editor::kBaseW * 3 / 2, Blk73Editor::kBaseH * 3 / 2);
+    EXPECT(ed->getWidth() == Blk73Editor::kBaseW * 3 / 2);
+    ed->setSize(Blk73Editor::kBaseW, Blk73Editor::kBaseH);
+    const auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, 2.0f);
+    EXPECT(img.isValid());
+    if (auto* path = std::getenv("BLK73_SNAPSHOT")) {
+        File f(String::fromUTF8(path));
+        f.deleteFile();
+        FileOutputStream os(f);
+        PNGImageFormat().writeImageToStream(img, os);
+    }
+}
+
 int main() {
     ScopedJuceInitialiser_GUI juce;
     struct { const char* name; void (*fn)(); } tests[] = {
@@ -165,6 +185,7 @@ int main() {
         { "all_sample_rates_run", all_sample_rates_run },
         { "layouts", layouts },
         { "state_round_trip", state_round_trip },
+        { "editor_renders_and_resizes", editor_renders_and_resizes },
     };
     for (auto& t : tests) {
         const int before = failures;
