@@ -1,5 +1,6 @@
 #include "Check.h"
 #include "Channel.h"
+#include <random>
 #include <vector>
 
 using blk73::Channel;
@@ -122,4 +123,74 @@ TEST(fast_tanh_matches_std) {
     for (double x = -8.0; x <= 8.0; x += 0.001) worst = std::max(worst, std::fabs(blk73::fastTanh(x) - std::tanh(x)));
     CHECK(worst < 1e-4);
     CHECK(blk73::fastTanh(0.0) == 0.0);
+}
+
+// ── Final-review regressions ────────────────────────────────────────────────
+static float peakOf(Channel& c, std::vector<float> buf, size_t from) {
+    c.process(buf.data(), (int) buf.size());
+    float p = 0;
+    for (size_t i = from; i < buf.size(); ++i) p = std::max(p, std::fabs(buf[i]));
+    return p;
+}
+
+TEST(hysteresis_noise_on_bass_makes_no_spikes) {
+    // Bass with a small noise floor on top must not explode, at any oversampled rate.
+    struct Case { bool mic; float gain; double hz, amp, noise; };
+    const Case cases[] = { { true, 0, 40, 0.5, 0.01 }, { false, 10, 40, 0.5, 0.01 },
+                           { false, 20, 50, 0.25, 0.01 }, { false, 30, 50, 0.1, 0.003 } };
+    for (double fs : { 88200.0, 176400.0, 352800.0, 1536000.0 }) {
+        for (const auto& k : cases) {
+            ChannelParams p; p.mic = k.mic; p.gainDb = k.gain; p.eqIn = false;
+            const size_t n = (size_t) (fs * 0.5);
+            std::vector<float> clean(n), noisy(n);
+            std::mt19937 rng(42);
+            std::uniform_real_distribution<float> d(-1.0f, 1.0f);
+            for (size_t i = 0; i < n; ++i) {
+                clean[i] = (float) (k.amp * std::sin(2 * M_PI * k.hz * (double) i / fs));
+                noisy[i] = clean[i] + (float) k.noise * d(rng);
+            }
+            Channel a, b; a.prepare(fs); b.prepare(fs);
+            a.setParams(p); a.snapParams(); b.setParams(p); b.snapParams();
+            const float pc = peakOf(a, clean, n / 2), pn = peakOf(b, noisy, n / 2);
+            const double diffDb = 20.0 * std::log10(pn / pc);
+            if (diffDb >= 1.0) std::printf("  fs %.0f mic %d gain %.0f: +%.1f dB\n", fs, k.mic, k.gain, diffDb);
+            CHECK(diffDb < 1.0);
+        }
+    }
+}
+
+TEST(eq_glide_is_block_size_invariant) {
+    ChannelParams p; p.midIdx = 3; p.midDb = 0; p.lowIdx = 2; p.lowDb = 0;
+    Channel a, b; a.prepare(kFs); b.prepare(kFs);
+    a.setParams(p); a.snapParams(); b.setParams(p); b.snapParams();
+    p.midDb = 18; p.lowDb = -12; // automation move
+    a.setParams(p); b.setParams(p);
+    std::mt19937 rng(9);
+    std::uniform_real_distribution<float> d(-0.2f, 0.2f);
+    std::vector<float> x((size_t) kFs / 4);
+    for (auto& v : x) v = d(rng);
+    std::vector<float> ya(x), yb(x);
+    for (size_t i = 0; i < ya.size(); i += 4) a.process(ya.data() + i, (int) std::min<size_t>(4, ya.size() - i));
+    for (size_t i = 0; i < yb.size(); i += 256) b.process(yb.data() + i, (int) std::min<size_t>(256, yb.size() - i));
+    float diff = 0;
+    for (size_t i = 0; i < ya.size(); ++i) diff = std::max(diff, std::fabs(ya[i] - yb[i]));
+    CHECK(diff < 1e-6f);
+}
+
+TEST(auto_gain_toggle_is_smoothed) {
+    // Turning Auto Gain on at +30 drops the level 30 dB: that drop must glide, not step.
+    ChannelParams p; p.gainDb = 30; p.autoGain = false; p.eqIn = false;
+    Channel c; c.prepare(kFs); c.setParams(p); c.snapParams();
+    const size_t half = (size_t) (kFs * 0.3) + 44, n = half * 2; // switch on a sine peak, not a zero crossing
+    std::vector<float> y(n);
+    for (size_t i = 0; i < n; ++i) y[i] = (float) (0.003 * std::sin(2 * M_PI * 1000.0 * (double) i / kFs));
+    c.process(y.data(), (int) half);
+    p.autoGain = true; c.setParams(p);
+    c.process(y.data() + half, (int) half);
+    float steadyBefore = 0, atSwitch = 0;
+    for (size_t i = half - 20000; i < half; ++i) steadyBefore = std::max(steadyBefore, std::fabs(y[i] - y[i - 1]));
+    // A step down of a 30 dB louder signal shows as a jump of ~ its full amplitude in one sample;
+    // a glide keeps every sample-to-sample change at or below the steady slope.
+    for (size_t i = half; i < half + 4000; ++i) atSwitch = std::max(atSwitch, std::fabs(y[i] - y[i - 1]));
+    CHECK(atSwitch < 1.05f * steadyBefore);
 }

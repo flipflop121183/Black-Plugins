@@ -4,6 +4,7 @@
 // The plugin runs this at the oversampled rate, so warping near 20 kHz is negligible.
 #include <array>
 #include <cmath>
+#include <algorithm>
 #include <complex>
 
 #ifndef M_PI
@@ -26,7 +27,8 @@ struct Biquad {
     double s1 = 0, s2 = 0;                         // transposed direct form II state
     bool active = false;
 
-    void setIdentity() { b0 = 1; b1 = b2 = a1 = a2 = 0; active = false; }
+    // Turning a section off also clears its memory, so nothing stale is replayed when it returns.
+    void setIdentity() { b0 = 1; b1 = b2 = a1 = a2 = 0; active = false; reset(); }
     void set(double nb0, double nb1, double nb2, double na0, double na1, double na2) {
         b0 = nb0 / na0; b1 = nb1 / na0; b2 = nb2 / na0; a1 = na1 / na0; a2 = na2 / na0;
         active = true;
@@ -80,36 +82,80 @@ struct Biquad {
 };
 
 inline bool differs(float a, float b) { return a < b || a > b; }
-inline bool isZero(float v) { return std::fabs(v) < 1e-6f; }
+
+// A biquad that crossfades (10 ms) from its old response to its new one whenever the change is a
+// discrete switch (a stepped frequency, a section turning on or off). Continuous gain glides update
+// the coefficients in place. The new filter starts from the old one's state, and the old one keeps
+// running on the input during the fade, so neither path has a transient to expose.
+struct FadingBiquad {
+    Biquad cur, prev;
+    float fade = 1.0f, step = 0.01f;
+
+    void prepare(double fs) { step = (float) (1.0 / (0.010 * fs)); reset(); }
+    void reset() { cur.reset(); prev.setIdentity(); fade = 1.0f; }
+
+    template <typename Design>
+    void change(bool discrete, Design&& design) {
+        if (discrete) {
+            prev = cur;           // old response, live state
+            fade = 0.0f;
+        }
+        design(cur);
+        if (discrete && cur.active && prev.active) { cur.s1 = prev.s1; cur.s2 = prev.s2; }
+    }
+
+    float process(float x) {
+        const float y = cur.process(x);
+        if (fade >= 1.0f) return y;
+        const float yp = prev.process(x);
+        fade += step;
+        if (fade >= 1.0f) { fade = 1.0f; prev.setIdentity(); return y; }
+        return yp + (y - yp) * fade;
+    }
+    std::complex<double> response(double w) const { return cur.response(w); }
+};
 
 class Eq {
 public:
     void prepare(double sampleRate) {
         fs = sampleRate;
-        reset();
-        rebuildHpf(); rebuildLow(); rebuildMid(); rebuildHigh();
+        for (auto* b : all()) b->prepare(fs);
+        mixStep = (float) (1.0 / (0.010 * fs));
+        eqMix = enabled ? 1.0f : 0.0f;
+        rebuildHpf(false); rebuildLow(false); rebuildMid(false); rebuildHigh();
     }
-    void reset() { for (auto* b : all()) b->reset(); }
+    void reset() {
+        for (auto* b : all()) b->reset();
+        eqMix = enabled ? 1.0f : 0.0f;
+    }
 
     void setEnabled(bool on) { enabled = on; }
-    void setHpf(int idx) { if (idx != hpfIdx) { hpfIdx = clampIdx(idx, kHpfFreqs.size()); rebuildHpf(); } }
+    void setHpf(int idx) {
+        idx = clampIdx(idx, kHpfFreqs.size());
+        if (idx != hpfIdx) { hpfIdx = idx; rebuildHpf(true); }
+    }
     void setLow(int idx, float dB) {
         idx = clampIdx(idx, kLowFreqs.size());
-        if (idx != lowIdx || differs(dB, lowDb)) { lowIdx = idx; lowDb = dB; rebuildLow(); }
+        const bool step = idx != lowIdx;
+        if (step || differs(dB, lowDb)) { lowIdx = idx; lowDb = dB; rebuildLow(step); }
     }
     void setMid(int idx, float dB) {
         idx = clampIdx(idx, kMidFreqs.size());
-        if (idx != midIdx || differs(dB, midDb)) { midIdx = idx; midDb = dB; rebuildMid(); }
+        const bool step = idx != midIdx;
+        if (step || differs(dB, midDb)) { midIdx = idx; midDb = dB; rebuildMid(step); }
     }
     void setHigh(float dB) { if (differs(dB, highDb)) { highDb = dB; rebuildHigh(); } }
 
     float process(float x) {
         x = hp1.process(x);
         x = hp2.process(x);
-        if (!enabled) return x;
-        x = low.process(x);
-        x = mid.process(x);
-        return high.process(x);
+        // The bands always run, so EQ In crossfades between two live signals and never wakes
+        // a filter with stale memory.
+        const float y = high.process(mid.process(low.process(x)));
+        const float target = enabled ? 1.0f : 0.0f;
+        if (eqMix < target) eqMix = std::min(target, eqMix + mixStep);
+        else if (eqMix > target) eqMix = std::max(target, eqMix - mixStep);
+        return x + (y - x) * eqMix;
     }
 
     // Exact magnitude of the current settings, for tests and the UI curve.
@@ -122,34 +168,38 @@ public:
 
 private:
     static int clampIdx(int i, size_t n) { return i < 0 ? 0 : (i >= (int) n ? (int) n - 1 : i); }
-    std::array<Biquad*, 5> all() { return {&hp1, &hp2, &low, &mid, &high}; }
+    std::array<FadingBiquad*, 5> all() { return {&hp1, &hp2, &low, &mid, &high}; }
 
-    void rebuildHpf() {
-        if (hpfIdx == 0) { hp1.setIdentity(); hp2.setIdentity(); return; }
+    void rebuildHpf(bool step) {
+        const double f = kHpfFreqs[(size_t) hpfIdx];
         // 3rd-order Butterworth = 1st order + 2nd order (Q = 1) at the same corner: 18 dB/oct.
-        hp1.designHighPass1(fs, kHpfFreqs[(size_t) hpfIdx]);
-        hp2.designHighPass2(fs, kHpfFreqs[(size_t) hpfIdx], 1.0);
+        hp1.change(step, [&](Biquad& b) { if (hpfIdx == 0) b.setIdentity(); else b.designHighPass1(fs, f); });
+        hp2.change(step, [&](Biquad& b) { if (hpfIdx == 0) b.setIdentity(); else b.designHighPass2(fs, f, 1.0); });
     }
-    void rebuildLow() {
-        if (lowIdx == 0 || isZero(lowDb)) { low.setIdentity(); return; }
-        low.designLowShelf(fs, kLowFreqs[(size_t) lowIdx], kLowShelfQ, lowDb);
+    // 0 dB is designed, not bypassed (the designs are exactly unity there), so a gain glide
+    // through zero never toggles the section on and off.
+    void rebuildLow(bool step) {
+        low.change(step, [&](Biquad& b) {
+            if (lowIdx == 0) b.setIdentity(); else b.designLowShelf(fs, kLowFreqs[(size_t) lowIdx], kLowShelfQ, lowDb);
+        });
     }
-    void rebuildMid() {
-        if (midIdx == 0 || isZero(midDb)) { mid.setIdentity(); return; }
+    void rebuildMid(bool step) {
         // Inductor bell: broad at small settings, tighter as gain rises.
         const double q = 0.7 + 0.5 * std::fabs(midDb) / 18.0;
-        mid.designPeak(fs, kMidFreqs[(size_t) midIdx], q, midDb);
+        mid.change(step, [&](Biquad& b) {
+            if (midIdx == 0) b.setIdentity(); else b.designPeak(fs, kMidFreqs[(size_t) midIdx], q, midDb);
+        });
     }
     void rebuildHigh() {
-        if (isZero(highDb)) { high.setIdentity(); return; }
-        high.designHighShelf(fs, kHighShelfHz, kHighShelfQ, highDb);
+        high.change(false, [&](Biquad& b) { b.designHighShelf(fs, kHighShelfHz, kHighShelfQ, highDb); });
     }
 
     double fs = 48000.0;
     bool enabled = true;
+    float eqMix = 1.0f, mixStep = 0.01f;
     int hpfIdx = 0, lowIdx = 0, midIdx = 0;
     float lowDb = 0, midDb = 0, highDb = 0;
-    Biquad hp1, hp2, low, mid, high;
+    FadingBiquad hp1, hp2, low, mid, high;
 };
 
 } // namespace blk73

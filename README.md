@@ -28,9 +28,9 @@ saturation), Phase, Output trim, resizable 75–200 % UI.
 ### CPU (stereo instance, 44.1 kHz, Xeon 2.3 GHz)
 | Quality | % of one core |
 |---|---|
-| 2x | 1.8 % |
-| 4x (default) | 3.6 % |
-| 8x | 7.0 % |
+| 2x | 2.6 % |
+| 4x (default) | 4.4 % |
+| 8x | 9.1 % |
 
 ### Build
 ```bash

@@ -49,26 +49,30 @@ public:
     // Jump smoothed values straight to the targets (on load / prepare).
     void snapParams() {
         gainLin = targetGainLin();
+        autoMix = target.autoGain ? 1.0 : 0.0;
+        untilEqUpdate = 0;
         current = target;
         applyEq(true);
     }
 
     void process(float* data, int n) {
         const double gTarget = targetGainLin();
-        for (int start = 0; start < n; start += kChunk) {
-            applyEq(false);
-            const int end = std::min(n, start + kChunk);
-            for (int i = start; i < end; ++i) {
-                gainLin += (gTarget - gainLin) * smoothCoef;
-                double x = data[i] * kUnitsPerFullScale;
-                if (target.mic) x = inputXfmr.process(x);
-                x = preamp.process(x * gainLin);
-                x = eq.process((float) x);
-                x = outputStage.process(x);
-                x = outputXfmr.process(x);
-                if (target.autoGain) x /= gainLin; // equal-loudness drive
-                data[i] = (float) (x / kUnitsPerFullScale);
-            }
+        const double autoTarget = target.autoGain ? 1.0 : 0.0;
+        for (int i = 0; i < n; ++i) {
+            // EQ glides advance every kChunk samples counted across calls, so their speed and the
+            // output do not depend on the host's block size.
+            if (--untilEqUpdate <= 0) { applyEq(false); untilEqUpdate = kChunk; }
+            gainLin += (gTarget - gainLin) * smoothCoef;
+            autoMix += (autoTarget - autoMix) * smoothCoef;
+            double x = data[i] * kUnitsPerFullScale;
+            if (target.mic) x = inputXfmr.process(x);
+            x = preamp.process(x * gainLin);
+            x = eq.process((float) x);
+            x = outputStage.process(x);
+            x = outputXfmr.process(x);
+            // Auto Gain glides in and out; when fully on, compensation tracks the smoothed gain exactly.
+            x *= autoMix / gainLin + (1.0 - autoMix);
+            data[i] = (float) (x / kUnitsPerFullScale);
         }
     }
 
@@ -98,7 +102,8 @@ private:
         eq.setHigh(current.highDb);
     }
 
-    double fs = 48000.0, smoothCoef = 0.01, gainLin = 1.0;
+    double fs = 48000.0, smoothCoef = 0.01, gainLin = 1.0, autoMix = 0.0;
+    int untilEqUpdate = 0;
     float eqStep = 0.1f;
     ChannelParams target, current;
     Transformer inputXfmr, outputXfmr;

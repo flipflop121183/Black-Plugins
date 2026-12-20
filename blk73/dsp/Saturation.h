@@ -65,24 +65,27 @@ struct ClassAStage {
 struct Transformer {
     double fs = 48000, wRef = 2 * M_PI * 20.0;
     double leak = 0.9999, satLevel = 4.0, hyst = 0.0;
-    double phi = 0, ePrev = 0;
+    double phi = 0, ePrev = 0, dirState = 0, dirCoef = 0.005;
 
     // satLevel: flux (in dBu units at refHz) where the core starts to saturate.
     void prepare(double sampleRate, double saturationLevel, double hysteresis, double refHz = 20.0) {
         fs = sampleRate; satLevel = saturationLevel; hyst = hysteresis;
         wRef = 2 * M_PI * refHz;
         leak = std::exp(-2.0 * M_PI * 3.0 / fs); // integrator leaks below ~3 Hz so DC cannot build up
+        dirCoef = 1.0 - std::exp(-2.0 * M_PI * 150.0 / fs); // direction sensed below ~150 Hz
         reset();
     }
-    void reset() { phi = ePrev = 0; }
+    void reset() { phi = ePrev = dirState = 0; }
 
     double process(double x) {
         phi = flushDenormal(leak * phi + x * wRef / fs);
         // Hysteresis: the operating point on the curve lags the direction of travel (the input
         // voltage is the flux's rate of change). The lag scales with |flux|, so it only matters where
-        // the core is driven, and a smooth direction term keeps it continuous (no clicks).
+        // the core is driven. Direction is sensed from a low-passed voltage: a raw one flips within
+        // samples when quiet treble rides on bass, and differentiating that flip produced spikes.
         // Only the non-linear part of the curve is fed back: at low level the transformer is transparent.
-        const double p = phi - hyst * std::fabs(phi) * fastTanh(8.0 * x / satLevel);
+        dirState = flushDenormal(dirState + (x - dirState) * dirCoef);
+        const double p = phi - hyst * std::fabs(phi) * fastTanh(8.0 * dirState / satLevel);
         const double e = satLevel * fastTanh(p / satLevel) - p;
         const double d = (e - ePrev) * fs / wRef; // back to the voltage domain
         ePrev = flushDenormal(e);

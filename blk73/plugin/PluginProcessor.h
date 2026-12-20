@@ -43,10 +43,14 @@ private:
     blk73::ChannelParams readParams() const;
     void activateQuality(int q);
 
-    std::array<std::unique_ptr<juce::dsp::Oversampling<float>>, kQualities> oversamplers;
+    // Wet and dry each get their own oversampler of the same kind: the dry signal takes the
+    // identical up/down filter pass, so the two are phase-matched at every frequency and partial
+    // Mix never comb-filters the top octave.
+    std::array<std::unique_ptr<juce::dsp::Oversampling<float>>, kQualities> oversamplers, dryOversamplers;
     std::array<blk73::Channel, 2> channels;
-    juce::dsp::DryWetMixer<float> mixer { 1024 };
-    juce::SmoothedValue<float> outGain, phaseSign;
+    juce::AudioBuffer<float> dryBuffer;
+    juce::SmoothedValue<float> outGain, phaseSign, wetMix;
+    juce::SmoothedValue<float> qualityFade; // fades the output out and back in around a Quality swap
     double baseRate = 44100.0;
     int maxBlock = 512, activeQuality = -1;
 

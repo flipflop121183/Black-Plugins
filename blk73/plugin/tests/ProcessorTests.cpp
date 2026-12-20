@@ -86,19 +86,76 @@ static void quality_switch_is_safe() {
     EXPECT(lastLatency > 0);
 }
 
-static void dry_mix_is_delayed_input() {
+static AudioBuffer<float> sine(int ch, int n, double hz, double sr, float amp) {
+    AudioBuffer<float> b(ch, n);
+    for (int c = 0; c < ch; ++c)
+        for (int i = 0; i < n; ++i)
+            b.setSample(c, i, amp * (float) std::sin(2.0 * MathConstants<double>::pi * hz * i / sr));
+    return b;
+}
+
+static float peakFrom(const AudioBuffer<float>& b, int from) {
+    float p = 0;
+    for (int i = from; i < b.getNumSamples(); ++i) p = jmax(p, std::abs(b.getSample(0, i)));
+    return p;
+}
+
+static void zero_mix_removes_processing() {
+    // Mix 0 %: heavy drive (+30 dB, Mic, EQ boosts) must be completely gone from the output.
     Blk73Processor p;
     configure(p);
+    setParam(p, blk73::ids::gain, 10.0f);
     setParam(p, blk73::ids::mix, 0.0f);
     p.prepareToPlay(44100.0, 512);
-    const auto in = noise(2, 8192, 11);
-    const auto out = render(p, in, { 512 });
-    const int lat = p.getLatencySamples();
-    float maxDiff = 0;
-    for (int i = 2048; i < 8192; ++i)
-        maxDiff = jmax(maxDiff, std::abs(out.getSample(0, i) - in.getSample(0, i - lat)));
-    std::printf("  latency %d, dry null diff %g\n", lat, (double) maxDiff);
-    EXPECT(maxDiff < 1e-5f);
+    for (double hz : { 100.0, 1000.0, 10000.0 }) {
+        const auto out = render(p, sine(2, 44100, hz, 44100.0, 0.25f), { 512 });
+        const float db = Decibels::gainToDecibels(peakFrom(out, 22050) / 0.25f);
+        std::printf("  mix 0 %%, %.0f Hz: %.2f dB\n", hz, (double) db);
+        EXPECT(std::abs(db) < 0.2f);
+    }
+}
+
+static void partial_mix_is_flat_to_18k() {
+    // Dry and wet must be phase-matched: 50 % mix may not comb-filter the top octave.
+    for (int q = 0; q < 3; ++q) {
+        for (double hz : { 15000.0, 18000.0 }) {
+            float level[2] {};
+            for (int m = 0; m < 2; ++m) {
+                Blk73Processor p;
+                setParam(p, blk73::ids::eqIn, 0.0f);
+                setParam(p, blk73::ids::quality, (float) q);
+                setParam(p, blk73::ids::mix, m == 0 ? 50.0f : 100.0f);
+                p.prepareToPlay(44100.0, 512);
+                level[m] = peakFrom(render(p, sine(2, 44100, hz, 44100.0, 0.03f), { 512 }), 22050);
+            }
+            const float diff = Decibels::gainToDecibels(level[0] / level[1]);
+            std::printf("  %dx %.0f Hz: 50%% vs 100%% mix %.2f dB\n", 2 << q, hz, (double) diff);
+            EXPECT(std::abs(diff) < 0.5f);
+        }
+    }
+}
+
+static void quality_switch_does_not_click() {
+    Blk73Processor p;
+    p.prepareToPlay(48000.0, 256);
+    const int blocks = 80, n = 256 * blocks;
+    auto buf = sine(2, n, 440.0, 48000.0, 0.25f);
+    MidiBuffer midi;
+    for (int b = 0; b < blocks; ++b) {
+        if (b == 40) setParam(p, blk73::ids::quality, 0.0f); // 4x -> 2x
+        if (b == 60) setParam(p, blk73::ids::quality, 2.0f); // 2x -> 8x
+        AudioBuffer<float> view(buf.getArrayOfWritePointers(), 2, b * 256, 256);
+        p.processBlock(view, midi);
+    }
+    const auto jump = [&](int from, int to) {
+        float m = 0;
+        for (int i = from; i < to; ++i) m = jmax(m, std::abs(buf.getSample(0, i) - buf.getSample(0, i - 1)));
+        return m;
+    };
+    const float steady = jump(256 * 20, 256 * 40);
+    const float atSwitches = jmax(jump(256 * 40, 256 * 50), jump(256 * 60, 256 * 70));
+    std::printf("  quality switch jump %.4f vs steady %.4f\n", (double) atSwitches, (double) steady);
+    EXPECT(atSwitches < 1.5f * steady);
 }
 
 static void wet_is_time_aligned_with_dry() {
@@ -198,7 +255,9 @@ int main() {
     struct { const char* name; void (*fn)(); } tests[] = {
         { "block_size_invariance", block_size_invariance },
         { "quality_switch_is_safe", quality_switch_is_safe },
-        { "dry_mix_is_delayed_input", dry_mix_is_delayed_input },
+        { "zero_mix_removes_processing", zero_mix_removes_processing },
+        { "partial_mix_is_flat_to_18k", partial_mix_is_flat_to_18k },
+        { "quality_switch_does_not_click", quality_switch_does_not_click },
         { "wet_is_time_aligned_with_dry", wet_is_time_aligned_with_dry },
         { "all_sample_rates_run", all_sample_rates_run },
         { "layouts", layouts },

@@ -49,17 +49,19 @@ void Blk73Processor::prepareToPlay(double sampleRate, int samplesPerBlock)
     maxBlock = jmax(1, samplesPerBlock);
     const auto numCh = (size_t) jmax(1, getTotalNumOutputChannels());
 
-    for (int q = 0; q < kQualities; ++q) {
-        oversamplers[(size_t) q] = std::make_unique<dsp::Oversampling<float>>(
-            numCh, (size_t) (q + 1), dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
-        oversamplers[(size_t) q]->initProcessing((size_t) maxBlock);
-    }
+    for (auto* set : { &oversamplers, &dryOversamplers })
+        for (int q = 0; q < kQualities; ++q) {
+            (*set)[(size_t) q] = std::make_unique<dsp::Oversampling<float>>(
+                numCh, (size_t) (q + 1), dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+            (*set)[(size_t) q]->initProcessing((size_t) maxBlock);
+        }
+    dryBuffer.setSize((int) numCh, maxBlock);
 
-    dsp::ProcessSpec spec { sampleRate, (uint32) maxBlock, (uint32) numCh };
-    mixer.prepare(spec);
-    mixer.setMixingRule(dsp::DryWetMixingRule::linear);
-    // Start at the saved mix (the reset in activateQuality snaps to it) instead of gliding from 100 %.
-    mixer.setWetMixProportion(p[kMix]->load() / 100.0f);
+    // Start at the saved values instead of gliding from defaults.
+    wetMix.reset(sampleRate, 0.02);
+    wetMix.setCurrentAndTargetValue(p[kMix]->load() / 100.0f);
+    qualityFade.reset(sampleRate, 0.005);
+    qualityFade.setCurrentAndTargetValue(1.0f);
 
     outGain.reset(sampleRate, 0.02);
     phaseSign.reset(sampleRate, 0.01);
@@ -78,6 +80,7 @@ void Blk73Processor::activateQuality(int q)
     activeQuality = q;
     auto& os = *oversamplers[(size_t) q];
     os.reset();
+    dryOversamplers[(size_t) q]->reset();
     const double rate = baseRate * (double) os.getOversamplingFactor();
     const auto params = readParams();
     for (auto& c : channels) {
@@ -85,10 +88,7 @@ void Blk73Processor::activateQuality(int q)
         c.setParams(params);
         c.snapParams();
     }
-    const int latency = (int) std::lround(os.getLatencyInSamples());
-    mixer.reset();
-    mixer.setWetLatency((float) latency);
-    setLatencySamples(latency);
+    setLatencySamples((int) std::lround(os.getLatencyInSamples()));
 }
 
 void Blk73Processor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
@@ -99,12 +99,24 @@ void Blk73Processor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
     if (n == 0 || numCh == 0)
         return;
 
-    activateQuality((int) p[kQual]->load());
+    // Quality change: fade out (5 ms), swap and reset the chain while silent, fade back in.
+    const int requestedQuality = jlimit(0, kQualities - 1, (int) p[kQual]->load());
+    if (requestedQuality != activeQuality) {
+        if (qualityFade.getCurrentValue() <= 0.0f && !qualityFade.isSmoothing()) {
+            activateQuality(requestedQuality);
+            qualityFade.setTargetValue(1.0f);
+        } else {
+            qualityFade.setTargetValue(0.0f);
+        }
+    } else {
+        qualityFade.setTargetValue(1.0f);
+    }
+
     const auto params = readParams();
     for (auto& c : channels)
         c.setParams(params);
 
-    mixer.setWetMixProportion(p[kMix]->load() / 100.0f);
+    wetMix.setTargetValue(p[kMix]->load() / 100.0f);
     outGain.setTargetValue(Decibels::decibelsToGain(p[kOut]->load()));
     phaseSign.setTargetValue(p[kPhase]->load() > 0.5f ? -1.0f : 1.0f);
 
@@ -113,17 +125,26 @@ void Blk73Processor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
         const int len = jmin(maxBlock, n - start);
         dsp::AudioBlock<float> block(buffer.getArrayOfWritePointers(), (size_t) numCh, (size_t) start, (size_t) len);
 
-        mixer.pushDrySamples(block);
+        // Dry: the same up/down filter pass with no processing in between.
+        dsp::AudioBlock<float> dry(dryBuffer.getArrayOfWritePointers(), (size_t) numCh, 0, (size_t) len);
+        dry.copyFrom(block);
+        dryOversamplers[(size_t) activeQuality]->processSamplesUp(dry);
+        dryOversamplers[(size_t) activeQuality]->processSamplesDown(dry);
+
+        // Wet.
         auto up = oversamplers[(size_t) activeQuality]->processSamplesUp(block);
         for (int ch = 0; ch < numCh; ++ch)
             channels[(size_t) ch].process(up.getChannelPointer((size_t) ch), (int) up.getNumSamples());
         oversamplers[(size_t) activeQuality]->processSamplesDown(block);
-        mixer.mixWetSamples(block);
 
         for (int i = 0; i < len; ++i) {
-            const float g = outGain.getNextValue() * phaseSign.getNextValue();
-            for (int ch = 0; ch < numCh; ++ch)
-                block.getChannelPointer((size_t) ch)[i] *= g;
+            const float m = wetMix.getNextValue();
+            const float g = outGain.getNextValue() * phaseSign.getNextValue() * qualityFade.getNextValue();
+            for (int ch = 0; ch < numCh; ++ch) {
+                float* w = block.getChannelPointer((size_t) ch);
+                const float d = dry.getChannelPointer((size_t) ch)[i];
+                w[i] = (d + (w[i] - d) * m) * g;
+            }
         }
     }
 

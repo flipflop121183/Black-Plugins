@@ -92,3 +92,72 @@ TEST(switch_sweep_stable) {
     }
     CHECK(finite);
 }
+
+// ── Final-review regressions ────────────────────────────────────────────────
+static float maxJump(const std::vector<float>& y, size_t from, size_t to) {
+    float m = 0;
+    for (size_t i = std::max<size_t>(from, 1); i < to; ++i) m = std::max(m, std::fabs(y[i] - y[i - 1]));
+    return m;
+}
+
+// Runs `hz` through `e`, applying `change` at the midpoint; returns jump-at-switch / steady jump.
+template <typename F>
+static double switchClickRatio(Eq& e, double hz, double amp, F change) {
+    const size_t half = (size_t) (kFs * 0.4 + kFs / (4.0 * hz)), n = half * 2; // switch on a peak
+    std::vector<float> y(n);
+    for (size_t i = 0; i < n; ++i) {
+        if (i == half) change();
+        y[i] = e.process((float) (amp * std::sin(2 * M_PI * hz * (double) i / kFs)));
+    }
+    const float steady = std::max(maxJump(y, half - 20000, half), maxJump(y, n - 20000, n));
+    const float atSwitch = maxJump(y, half - 2, half + 4000);
+    return atSwitch / steady;
+}
+
+TEST(stale_state_not_replayed_when_band_returns) {
+    auto e = makeEq();
+    e.setLow(2, 16.0f);
+    for (int i = 0; i < (int) kFs / 2; ++i) e.process(0.25f * (float) std::sin(2 * M_PI * 60.0 * i / kFs));
+    e.setLow(0, 16.0f);
+    for (int i = 0; i < (int) kFs / 2; ++i) e.process(0.0f);
+    e.setLow(2, 16.0f);
+    float peak = 0;
+    for (int i = 0; i < (int) kFs / 5; ++i) peak = std::max(peak, std::fabs(e.process(0.0f)));
+    CHECK(peak < 1e-3f);
+}
+
+TEST(stale_state_not_replayed_when_eq_returns) {
+    auto e = makeEq();
+    e.setLow(2, 16.0f);
+    for (int i = 0; i < (int) kFs / 2; ++i) e.process(0.25f * (float) std::sin(2 * M_PI * 60.0 * i / kFs));
+    e.setEnabled(false);
+    for (int i = 0; i < (int) kFs / 2; ++i) e.process(0.0f);
+    e.setEnabled(true);
+    float peak = 0;
+    for (int i = 0; i < (int) kFs / 5; ++i) peak = std::max(peak, std::fabs(e.process(0.0f)));
+    CHECK(peak < 1e-3f);
+}
+
+TEST(eq_in_switch_is_crossfaded) {
+    auto e = makeEq();
+    e.setMid(3, 18.0f);
+    CHECK(switchClickRatio(e, 1000.0, 0.125, [&] { e.setEnabled(false); }) < 1.5);
+}
+
+TEST(low_freq_step_is_crossfaded) {
+    auto e = makeEq();
+    e.setLow(1, 16.0f);
+    CHECK(switchClickRatio(e, 100.0, 0.1, [&] { e.setLow(4, 16.0f); }) < 1.5);
+}
+
+TEST(mid_freq_step_is_crossfaded) {
+    auto e = makeEq();
+    e.setMid(3, 18.0f);
+    CHECK(switchClickRatio(e, 3000.0, 0.05, [&] { e.setMid(6, 18.0f); }) < 1.5);
+}
+
+TEST(hpf_step_is_crossfaded) {
+    auto e = makeEq();
+    e.setHpf(1);
+    CHECK(switchClickRatio(e, 150.0, 0.25, [&] { e.setHpf(4); }) < 1.5);
+}
