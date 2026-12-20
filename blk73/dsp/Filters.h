@@ -79,6 +79,9 @@ struct Biquad {
     }
 };
 
+inline bool differs(float a, float b) { return a < b || a > b; }
+inline bool isZero(float v) { return std::fabs(v) < 1e-6f; }
+
 class Eq {
 public:
     void prepare(double sampleRate) {
@@ -92,13 +95,13 @@ public:
     void setHpf(int idx) { if (idx != hpfIdx) { hpfIdx = clampIdx(idx, kHpfFreqs.size()); rebuildHpf(); } }
     void setLow(int idx, float dB) {
         idx = clampIdx(idx, kLowFreqs.size());
-        if (idx != lowIdx || dB != lowDb) { lowIdx = idx; lowDb = dB; rebuildLow(); }
+        if (idx != lowIdx || differs(dB, lowDb)) { lowIdx = idx; lowDb = dB; rebuildLow(); }
     }
     void setMid(int idx, float dB) {
         idx = clampIdx(idx, kMidFreqs.size());
-        if (idx != midIdx || dB != midDb) { midIdx = idx; midDb = dB; rebuildMid(); }
+        if (idx != midIdx || differs(dB, midDb)) { midIdx = idx; midDb = dB; rebuildMid(); }
     }
-    void setHigh(float dB) { if (dB != highDb) { highDb = dB; rebuildHigh(); } }
+    void setHigh(float dB) { if (differs(dB, highDb)) { highDb = dB; rebuildHigh(); } }
 
     float process(float x) {
         x = hp1.process(x);
@@ -128,17 +131,17 @@ private:
         hp2.designHighPass2(fs, kHpfFreqs[(size_t) hpfIdx], 1.0);
     }
     void rebuildLow() {
-        if (lowIdx == 0 || lowDb == 0.0f) { low.setIdentity(); return; }
+        if (lowIdx == 0 || isZero(lowDb)) { low.setIdentity(); return; }
         low.designLowShelf(fs, kLowFreqs[(size_t) lowIdx], kLowShelfQ, lowDb);
     }
     void rebuildMid() {
-        if (midIdx == 0 || midDb == 0.0f) { mid.setIdentity(); return; }
+        if (midIdx == 0 || isZero(midDb)) { mid.setIdentity(); return; }
         // Inductor bell: broad at small settings, tighter as gain rises.
         const double q = 0.7 + 0.5 * std::fabs(midDb) / 18.0;
         mid.designPeak(fs, kMidFreqs[(size_t) midIdx], q, midDb);
     }
     void rebuildHigh() {
-        if (highDb == 0.0f) { high.setIdentity(); return; }
+        if (isZero(highDb)) { high.setIdentity(); return; }
         high.designHighShelf(fs, kHighShelfHz, kHighShelfQ, highDb);
     }
 

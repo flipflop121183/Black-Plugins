@@ -1,0 +1,176 @@
+// Headless tests for the BLK-73 processor: host-facing behaviour the DSP tests cannot see.
+#include "PluginProcessor.h"
+#include <cstdio>
+#include <random>
+
+using namespace juce;
+
+static int failures = 0;
+#define EXPECT(cond) do { if (!(cond)) { std::printf("  FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); ++failures; } } while (0)
+
+static void setParam(Blk73Processor& p, const char* id, float plainValue) {
+    auto* prm = p.apvts.getParameter(id);
+    prm->setValueNotifyingHost(prm->convertTo0to1(plainValue));
+}
+
+static AudioBuffer<float> noise(int ch, int n, unsigned seed) {
+    AudioBuffer<float> b(ch, n);
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<float> d(-0.5f, 0.5f);
+    for (int c = 0; c < ch; ++c)
+        for (int i = 0; i < n; ++i) b.setSample(c, i, d(rng));
+    return b;
+}
+
+static void configure(Blk73Processor& p) {
+    setParam(p, blk73::ids::gain, 8.0f);      // +20 dB
+    setParam(p, blk73::ids::input, 1.0f);     // Mic
+    setParam(p, blk73::ids::hpf, 2.0f);
+    setParam(p, blk73::ids::lowFreq, 2.0f);
+    setParam(p, blk73::ids::lowGain, 8.0f);
+    setParam(p, blk73::ids::midFreq, 3.0f);
+    setParam(p, blk73::ids::midGain, -6.0f);
+    setParam(p, blk73::ids::highGain, 5.0f);
+    setParam(p, blk73::ids::mix, 70.0f);
+}
+
+// Process `in` in blocks whose sizes come from `sizes` (cycled).
+static AudioBuffer<float> render(Blk73Processor& p, const AudioBuffer<float>& in, const std::vector<int>& sizes) {
+    AudioBuffer<float> out(in);
+    MidiBuffer midi;
+    int pos = 0, k = 0;
+    while (pos < out.getNumSamples()) {
+        const int len = jmin(sizes[(size_t) (k++ % (int) sizes.size())], out.getNumSamples() - pos);
+        AudioBuffer<float> view(out.getArrayOfWritePointers(), out.getNumChannels(), pos, len);
+        p.processBlock(view, midi);
+        pos += len;
+    }
+    return out;
+}
+
+static void block_size_invariance() {
+    const auto in = noise(2, 44100, 7);
+    Blk73Processor a, b;
+    configure(a); configure(b);
+    a.prepareToPlay(44100.0, 512);
+    b.prepareToPlay(44100.0, 512);
+    const auto ra = render(a, in, { 512 });
+    const auto rb = render(b, in, { 1, 7, 333, 512, 1000, 64, 2 }); // includes a block larger than announced
+    float maxDiff = 0;
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < in.getNumSamples(); ++i)
+            maxDiff = jmax(maxDiff, std::abs(ra.getSample(c, i) - rb.getSample(c, i)));
+    std::printf("  block-size max diff %g\n", (double) maxDiff);
+    EXPECT(maxDiff < 1e-4f);
+}
+
+static void quality_switch_is_safe() {
+    Blk73Processor p;
+    configure(p);
+    p.prepareToPlay(48000.0, 256);
+    const auto in = noise(2, 256, 3);
+    MidiBuffer midi;
+    bool finite = true;
+    int lastLatency = -1;
+    for (int blk = 0; blk < 300; ++blk) {
+        if (blk % 50 == 0) setParam(p, blk73::ids::quality, (float) ((blk / 50) % 3));
+        AudioBuffer<float> b(in);
+        p.processBlock(b, midi);
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                finite = finite && std::isfinite(b.getSample(c, i)) && std::abs(b.getSample(c, i)) < 16.0f;
+        if (blk % 50 == 1) { EXPECT(p.getLatencySamples() > 0); lastLatency = p.getLatencySamples(); }
+    }
+    EXPECT(finite);
+    EXPECT(lastLatency > 0);
+}
+
+static void dry_mix_is_delayed_input() {
+    Blk73Processor p;
+    configure(p);
+    setParam(p, blk73::ids::mix, 0.0f);
+    p.prepareToPlay(44100.0, 512);
+    const auto in = noise(2, 8192, 11);
+    const auto out = render(p, in, { 512 });
+    const int lat = p.getLatencySamples();
+    float maxDiff = 0;
+    for (int i = 2048; i < 8192; ++i)
+        maxDiff = jmax(maxDiff, std::abs(out.getSample(0, i) - in.getSample(0, i - lat)));
+    std::printf("  latency %d, dry null diff %g\n", lat, (double) maxDiff);
+    EXPECT(maxDiff < 1e-5f);
+}
+
+static void wet_is_time_aligned_with_dry() {
+    // Neutral settings at low level: the wet path is near-linear, so 50 % mix must not comb-filter.
+    Blk73Processor p;
+    setParam(p, blk73::ids::eqIn, 0.0f);
+    setParam(p, blk73::ids::mix, 50.0f);
+    p.prepareToPlay(44100.0, 512);
+    AudioBuffer<float> in(2, 44100);
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < in.getNumSamples(); ++i)
+            in.setSample(c, i, 0.03f * (float) std::sin(2.0 * MathConstants<double>::pi * 5000.0 * i / 44100.0));
+    const auto out = render(p, in, { 512 });
+    float peak = 0;
+    for (int i = 22050; i < 44100; ++i) peak = jmax(peak, std::abs(out.getSample(0, i)));
+    std::printf("  50%% mix 5 kHz level %.2f dB\n", (double) Decibels::gainToDecibels(peak / 0.03f));
+    EXPECT(std::abs(Decibels::gainToDecibels(peak / 0.03f)) < 0.5f);
+}
+
+static void all_sample_rates_run() {
+    for (double sr : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 }) {
+        Blk73Processor p;
+        configure(p);
+        setParam(p, blk73::ids::quality, 2.0f); // 8x: worst case
+        p.prepareToPlay(sr, 128);
+        const auto out = render(p, noise(2, 4096, 5), { 128 });
+        bool finite = true;
+        for (int i = 0; i < out.getNumSamples(); ++i) finite = finite && std::isfinite(out.getSample(1, i));
+        EXPECT(finite);
+    }
+}
+
+static void layouts() {
+    Blk73Processor p;
+    AudioProcessor::BusesLayout mono, stereo, surround, mismatch;
+    mono.inputBuses.add(AudioChannelSet::mono()); mono.outputBuses.add(AudioChannelSet::mono());
+    stereo.inputBuses.add(AudioChannelSet::stereo()); stereo.outputBuses.add(AudioChannelSet::stereo());
+    surround.inputBuses.add(AudioChannelSet::create5point1()); surround.outputBuses.add(AudioChannelSet::create5point1());
+    mismatch.inputBuses.add(AudioChannelSet::mono()); mismatch.outputBuses.add(AudioChannelSet::stereo());
+    EXPECT(p.isBusesLayoutSupported(mono));
+    EXPECT(p.isBusesLayoutSupported(stereo));
+    EXPECT(!p.isBusesLayoutSupported(surround));
+    EXPECT(!p.isBusesLayoutSupported(mismatch));
+}
+
+static void state_round_trip() {
+    Blk73Processor a, b;
+    configure(a);
+    MemoryBlock m;
+    a.getStateInformation(m);
+    b.setStateInformation(m.getData(), (int) m.getSize());
+    for (auto* prm : a.getParameters()) {
+        auto* other = b.getParameters()[prm->getParameterIndex()];
+        EXPECT(std::abs(prm->getValue() - other->getValue()) < 1e-6f);
+    }
+}
+
+int main() {
+    ScopedJuceInitialiser_GUI juce;
+    struct { const char* name; void (*fn)(); } tests[] = {
+        { "block_size_invariance", block_size_invariance },
+        { "quality_switch_is_safe", quality_switch_is_safe },
+        { "dry_mix_is_delayed_input", dry_mix_is_delayed_input },
+        { "wet_is_time_aligned_with_dry", wet_is_time_aligned_with_dry },
+        { "all_sample_rates_run", all_sample_rates_run },
+        { "layouts", layouts },
+        { "state_round_trip", state_round_trip },
+    };
+    for (auto& t : tests) {
+        const int before = failures;
+        t.fn();
+        std::printf("%s %s\n", failures == before ? "PASS" : "FAIL", t.name);
+    }
+    std::printf("%d failed checks\n", failures);
+    return failures == 0 ? 0 : 1;
+}
