@@ -1,4 +1,13 @@
+# Plugin builds
 build*/
 .superpowers/
 *.user
 .DS_Store
+
+# Storefront
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+.env*.local
