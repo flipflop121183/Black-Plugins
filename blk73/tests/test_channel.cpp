@@ -116,3 +116,10 @@ TEST(extreme_settings_stay_finite) {
     auto h = harmonics(p, 50.0, 0.0);
     CHECK(std::isfinite(h[1]) && h[1] < 10.0);
 }
+
+TEST(fast_tanh_matches_std) {
+    double worst = 0;
+    for (double x = -8.0; x <= 8.0; x += 0.001) worst = std::max(worst, std::fabs(blk73::fastTanh(x) - std::tanh(x)));
+    CHECK(worst < 1e-4);
+    CHECK(blk73::fastTanh(0.0) == 0.0);
+}

@@ -175,6 +175,24 @@ static void editor_renders_and_resizes() {
     }
 }
 
+static void report_cpu() {
+    // Not a pass/fail test: prints the realtime cost per stereo instance at each quality.
+    for (int q = 0; q < 3; ++q) {
+        Blk73Processor p;
+        configure(p);
+        setParam(p, blk73::ids::quality, (float) q);
+        p.prepareToPlay(44100.0, 512);
+        const auto in = noise(2, 512, 1);
+        MidiBuffer midi;
+        const int blocks = 44100 * 10 / 512;
+        const auto t0 = Time::getHighResolutionTicks();
+        for (int b = 0; b < blocks; ++b) { AudioBuffer<float> buf(in); p.processBlock(buf, midi); }
+        const double secs = Time::highResolutionTicksToSeconds(Time::getHighResolutionTicks() - t0);
+        std::printf("  %dx: %.2f %% of one core per stereo instance (10 s of audio in %.3f s)\n",
+                    2 << q, secs / 10.0 * 100.0, secs);
+    }
+}
+
 int main() {
     ScopedJuceInitialiser_GUI juce;
     struct { const char* name; void (*fn)(); } tests[] = {
@@ -186,6 +204,7 @@ int main() {
         { "layouts", layouts },
         { "state_round_trip", state_round_trip },
         { "editor_renders_and_resizes", editor_renders_and_resizes },
+        { "report_cpu", report_cpu },
     };
     for (auto& t : tests) {
         const int before = failures;

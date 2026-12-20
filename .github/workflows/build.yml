@@ -1,0 +1,73 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  dsp-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: DSP unit tests (no JUCE)
+        run: |
+          cmake -S . -B build-tests -DBLK73_TESTS_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-tests -j
+          ctest --test-dir build-tests --output-on-failure
+
+  plugin:
+    needs: dsp-tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-14, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev xvfb
+
+      - name: Configure
+        shell: bash
+        run: |
+          extra=""
+          if [ "$RUNNER_OS" = "macOS" ]; then extra="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"; fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release $extra
+
+      - name: Build
+        run: cmake --build build --config Release -j 4
+
+      - name: Processor tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a ctest --test-dir build -C Release --output-on-failure
+          else ctest --test-dir build -C Release --output-on-failure; fi
+
+      - name: pluginval (strictness 10)
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)   asset=pluginval_Linux.zip;  bin=./pluginval ;;
+            macOS)   asset=pluginval_macOS.zip;  bin=./pluginval.app/Contents/MacOS/pluginval ;;
+            Windows) asset=pluginval_Windows.zip; bin=./pluginval.exe ;;
+          esac
+          curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/latest/download/$asset"
+          unzip -q pv.zip
+          vst3=$(find build -name "BLK-73.vst3" -maxdepth 6 | head -1)
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a $bin --strictness-level 10 --validate-in-process --validate "$vst3"
+          else
+            $bin --strictness-level 10 --validate-in-process --validate "$vst3"
+          fi
+
+      - name: Upload VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLK-73-VST3-${{ runner.os }}
+          path: build/blk73/plugin/BLK73_artefacts/Release/VST3/BLK-73.vst3
