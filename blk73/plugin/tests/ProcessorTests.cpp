@@ -281,6 +281,25 @@ static void editor_renders_and_resizes() {
     EXPECT(ed->getHeight() == Blk73Editor::kBaseH * 3 / 2); // aspect stays locked
     ed->setSize(Blk73Editor::kBaseW, Blk73Editor::kBaseH);
     if (std::getenv("BLK73_SNAPSHOT_OPEN")) dynamic_cast<Blk73Editor&>(*ed).drawer.setOpen(true, false);
+    if (std::getenv("BLK73_SNAPSHOT")) {
+        // Show the compressor working: engaged, with a few seconds of program on the screen.
+        setParam(p, blk73::ids::compIn, 1.0f);
+        setParam(p, blk73::ids::compThresh, -12.0f);
+        setParam(p, blk73::ids::compRatio, 2.0f);
+        setParam(p, blk73::ids::compRec, 4.0f);
+        setParam(p, blk73::ids::compMakeup, 4.0f);
+        auto& sc = dynamic_cast<Blk73Editor&>(*ed).screen;
+        Random rng(73);
+        for (int i = 0; i < blk73::ui::CompScreen::kHistory; ++i) {
+            const float beat = std::pow(0.5f + 0.5f * std::sin((float) i * 0.42f), 3.0f);
+            const float inDbu = -6.0f + 14.0f * beat + rng.nextFloat() * 2.0f;
+            const float gr = (float) blk73::Compressor::staticGrDb(inDbu, -12.0f, 3.0f);
+            p.meterInDb = inDbu - 18.0f;
+            p.meterGrDb = gr;
+            p.meterOutDb = inDbu - gr + 4.0f - 18.0f;
+            sc.poll();
+        }
+    }
     const float scale = std::getenv("BLK73_SNAPSHOT_SCALE") ? (float) std::atof(std::getenv("BLK73_SNAPSHOT_SCALE")) : 2.0f;
     const auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, scale);
     EXPECT(img.isValid());
@@ -513,6 +532,51 @@ static void every_parameter_has_a_control() {
     EXPECT((inDrawer == std::set<String> { blk73::ids::mix, blk73::ids::autoGain, blk73::ids::quality }));
 }
 
+static void screen_drag_sets_threshold_and_ratio() {
+    Blk73Processor p;
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    auto& sc = dynamic_cast<Blk73Editor&>(*ed).screen;
+    const auto c = sc.graph.getCentre();
+    // One graph division (10 dB) per 10 dB of drag: the curve follows the pointer.
+    const float pxPerDb = sc.graph.getWidth() / (blk73::ui::CompScreen::kHiDbu - blk73::ui::CompScreen::kLoDbu);
+    drag(sc, c, c + Point<float>(-20.0f * pxPerDb, 0.0f));
+    EXPECT(near(plain(p, blk73::ids::compThresh), -20.0f));
+    EXPECT(near(plain(p, blk73::ids::compRatio), 1.0f)); // a horizontal drag leaves the ratio alone
+    drag(sc, c, c + Point<float>(0.0f, 2.0f * sc.ratio.pixelsForFullRange / 4.0f + 1.0f));
+    EXPECT(near(plain(p, blk73::ids::compRatio), 3.0f)); // two detents down: 2:1 -> 4:1
+    EXPECT(near(plain(p, blk73::ids::compThresh), -20.0f));
+    // Outside the graph the screen does not edit anything.
+    drag(sc, sc.history.getCentre(), sc.history.getCentre() + Point<float>(-80.0f, 80.0f));
+    EXPECT(near(plain(p, blk73::ids::compThresh), -20.0f) && near(plain(p, blk73::ids::compRatio), 3.0f));
+    // Double-click resets both, inside one gesture each.
+    sc.mouseDown(mouseAt(sc, c, c, ModifierKeys::leftButtonModifier));
+    sc.mouseDoubleClick(mouseAt(sc, c, c, ModifierKeys::leftButtonModifier));
+    sc.mouseUp(mouseAt(sc, c, c));
+    EXPECT(near(plain(p, blk73::ids::compThresh), 0.0f) && near(plain(p, blk73::ids::compRatio), 1.0f));
+}
+
+static void screen_meters_and_idle() {
+    Blk73Processor p;
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    auto& sc = dynamic_cast<Blk73Editor&>(*ed).screen;
+    EXPECT(!sc.isPolling()); // never on screen here, so it never polls
+    p.meterInDb = -8.0f;     // +10 dBu
+    p.meterOutDb = -14.0f;
+    p.meterGrDb = 6.0f;
+    EXPECT(sc.poll());
+    EXPECT(std::abs(sc.shownGrDb() - 6.0f) < 1e-3f && std::abs(sc.shownInDbu() - 10.0f) < 1e-3f);
+    // Signal stops: the meters fall, the history scrolls out, then the screen goes quiet.
+    p.meterInDb = -120.0f;
+    p.meterOutDb = -120.0f;
+    p.meterGrDb = 0.0f;
+    int polls = 0;
+    while (sc.poll() && polls < 1000) ++polls;
+    std::printf("  screen idle after %d polls (%.1f s)\n", polls, polls / 30.0);
+    EXPECT(polls >= blk73::ui::CompScreen::kHistory && polls < 300);
+    EXPECT(sc.shownGrDb() < 0.05f);
+    EXPECT(!sc.poll()); // nothing moves: no repaint
+}
+
 static void drawer_closed_by_default() {
     Blk73Processor p;
     std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
@@ -604,6 +668,8 @@ int main() {
         { "concentric_drag_is_captured", concentric_drag_is_captured },
         { "lamp_toggles_param", lamp_toggles_param },
         { "every_parameter_has_a_control", every_parameter_has_a_control },
+        { "screen_drag_sets_threshold_and_ratio", screen_drag_sets_threshold_and_ratio },
+        { "screen_meters_and_idle", screen_meters_and_idle },
         { "drawer_closed_by_default", drawer_closed_by_default },
         { "drawer_state_not_saved", drawer_state_not_saved },
         { "curve_refreshes_only_while_open", curve_refreshes_only_while_open },

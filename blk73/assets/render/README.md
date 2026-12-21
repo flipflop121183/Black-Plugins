@@ -19,7 +19,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy numpy pillow   # bpy 5.x whee
 | `cap.png` | 129 | −150° … +150° | 140 px |
 | `trim.png` | 129 | −150° … +150° | 128 px |
 | `lamp.png` | 2 (off, on) | — | 96 × 64 |
-| `plate.png` | 1 | — | 2200 × 720 |
+| `plate.png` | 1 | — | 2200 × 1400 |
 
 Strips are vertical; frame *k* sits at `y = k × width`. Everything is rendered at
 twice the editor's base size so the largest window size stays sharp. The angle

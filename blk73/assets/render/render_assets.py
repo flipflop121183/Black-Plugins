@@ -13,7 +13,7 @@ from PIL import Image
 
 # name: (frames, start_deg, end_deg, px, builder)
 STRIPS = {}
-PLATE_W, PLATE_H = 2200, 720  # 2x of the editor base size (1100 x 360)
+PLATE_W, PLATE_H = 2200, 1400  # 2x of the editor base size (1100 x 700)
 
 
 def reset():

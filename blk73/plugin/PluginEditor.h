@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "ui/Controls.h"
+#include <array>
 
 namespace blk73::ui {
 
@@ -16,6 +17,56 @@ private:
     void timerCallback() override;
     Blk73Processor& proc;
     juce::Array<float> snapshot;
+};
+
+// The compressor's display: transfer curve (drag to set threshold and ratio), gain-reduction
+// history, IN / GR / OUT meters and a status line. Polls the processor's meters only while
+// it is on screen, and repaints only when something it shows has changed.
+class CompScreen final : public juce::Component, private juce::Timer {
+public:
+    CompScreen(Blk73Processor&, ReadoutHooks*);
+    ~CompScreen() override;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void visibilityChanged() override { updatePolling(); }
+    void parentHierarchyChanged() override { updatePolling(); }
+
+    // One meter refresh (the timer calls it at 30 Hz); returns true when the display changed.
+    bool poll();
+    bool isPolling() const { return isTimerRunning(); }
+    float shownGrDb() const { return gr.level; }
+    float shownInDbu() const { return in.level; }
+
+    static constexpr float kLoDbu = -40.0f, kHiDbu = 20.0f; // transfer-curve and meter span
+    static constexpr int kHistory = 120;                     // 4 s at 30 Hz
+    juce::Rectangle<float> graph, history, meters, readout, status;
+    ParamControl thresh, ratio;
+
+private:
+    struct Meter {
+        float level = -120.0f, peak = -120.0f, holdLeft = 0.0f;
+        void update(float target, float floor, float dt);
+    };
+    void timerCallback() override { poll(); }
+    void updatePolling();
+    float threshDbu() const;
+    float ratioValue() const;
+    juce::Point<float> graphPoint(float inDbu, float outDbu) const;
+
+    Blk73Processor& proc;
+    ReadoutHooks* hooks;
+    Meter in, out, gr;
+    std::array<float, kHistory> grHistory {};
+    int historyHead = 0;
+    juce::Array<float> settings;
+    bool dragging = false;
+    juce::Point<float> last;
 };
 
 // Small engraved-style read-out shown next to the control under the pointer.
@@ -57,7 +108,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int kBaseW = 1100, kBaseH = 360;
+    static constexpr int kBaseW = 1100, kBaseH = 700;
 
     struct Content final : public juce::Component {
         Content();
@@ -72,6 +123,9 @@ public:
     blk73::ui::ConcentricKnob high, mid, low;
     blk73::ui::LampButton eqIn;
     blk73::ui::StripKnob output;
+    blk73::ui::CompScreen screen;
+    blk73::ui::ConcentricKnob compThresh, compRecovery; // ratio ring / threshold cap, recovery ring / makeup cap
+    blk73::ui::LampButton compIn, compFast;
     blk73::ui::Drawer drawer;
     blk73::ui::Readout readout;
 };
