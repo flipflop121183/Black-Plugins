@@ -16,6 +16,12 @@ inline constexpr const char* output   = "output";
 inline constexpr const char* mix      = "mix";
 inline constexpr const char* autoGain = "autoGain";
 inline constexpr const char* quality  = "quality";
+inline constexpr const char* compIn     = "compIn";
+inline constexpr const char* compThresh = "compThresh";
+inline constexpr const char* compRatio  = "compRatio";
+inline constexpr const char* compFast   = "compFast";
+inline constexpr const char* compRec    = "compRec";
+inline constexpr const char* compMakeup = "compMakeup";
 } // namespace blk73::ids
 
 namespace blk73 {
@@ -57,6 +63,18 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     l.add(std::make_unique<AudioParameterBool>(pid(ids::autoGain), "Auto Gain", false));
     l.add(std::make_unique<AudioParameterChoice>(pid(ids::quality), "Quality",
         StringArray { "2x", "4x", "8x" }, 1));
+
+    // Compressor (after the channel). Off by default, so older sessions sound unchanged.
+    l.add(std::make_unique<AudioParameterBool>(pid(ids::compIn), "Comp In", false));
+    l.add(std::make_unique<AudioParameterFloat>(pid(ids::compThresh), "Comp Threshold",
+        NormalisableRange<float>(-30.0f, 10.0f, 0.1f), 0.0f, AudioParameterFloatAttributes().withLabel("dBu")));
+    l.add(std::make_unique<AudioParameterChoice>(pid(ids::compRatio), "Comp Ratio",
+        StringArray { "1.5:1", "2:1", "3:1", "4:1", "6:1" }, 1));
+    l.add(std::make_unique<AudioParameterBool>(pid(ids::compFast), "Comp Fast Attack", false));
+    l.add(std::make_unique<AudioParameterChoice>(pid(ids::compRec), "Comp Recovery",
+        StringArray { "100 ms", "400 ms", "800 ms", "1.5 s", "Auto" }, 1));
+    l.add(std::make_unique<AudioParameterFloat>(pid(ids::compMakeup), "Comp Makeup",
+        NormalisableRange<float>(0.0f, 20.0f, 0.1f), 0.0f, db));
     return l;
 }
 

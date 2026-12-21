@@ -1,6 +1,7 @@
 #pragma once
 #include "Parameters.h"
 #include <Channel.h>
+#include <Compressor.h>
 #include <array>
 #include <juce_dsp/juce_dsp.h>
 
@@ -41,6 +42,13 @@ public:
     blk73::Eq currentEq(double sampleRate) const;
     double eqMagnitudeDb(double hz) const { return currentEq(192000.0).magnitudeDb(hz); }
 
+    // Compressor settings as the DSP sees them (any thread).
+    blk73::CompParams readCompParams() const;
+
+    // Compressor meters, latest block (written on the audio thread, read by the editor):
+    // input and output peaks in dBFS, gain reduction in dB (positive).
+    std::atomic<float> meterInDb { -120.0f }, meterOutDb { -120.0f }, meterGrDb { 0.0f };
+
 private:
     static constexpr int kQualities = 3; // 2x, 4x, 8x
     blk73::ChannelParams readParams() const;
@@ -51,14 +59,17 @@ private:
     // Mix never comb-filters the top octave.
     std::array<std::unique_ptr<juce::dsp::Oversampling<float>>, kQualities> oversamplers, dryOversamplers;
     std::array<blk73::Channel, 2> channels;
+    blk73::Compressor comp; // stereo-linked, after both channels
     juce::AudioBuffer<float> dryBuffer;
     juce::SmoothedValue<float> outGain, phaseSign, wetMix;
     juce::SmoothedValue<float> qualityFade; // fades the output out and back in around a Quality swap
     double baseRate = 44100.0;
     int maxBlock = 512, activeQuality = -1;
 
-    std::atomic<float>* p[14] {};
-    enum PIdx { kGain, kInput, kHpf, kLowF, kLowG, kMidF, kMidG, kHigh, kEqIn, kPhase, kOut, kMix, kAuto, kQual };
+    static constexpr int kNumParams = 20;
+    std::atomic<float>* p[kNumParams] {};
+    enum PIdx { kGain, kInput, kHpf, kLowF, kLowG, kMidF, kMidG, kHigh, kEqIn, kPhase, kOut, kMix, kAuto, kQual,
+                kCompIn, kCompThr, kCompRatio, kCompFast, kCompRec, kCompMakeup };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Blk73Processor)
 };
