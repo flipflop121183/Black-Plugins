@@ -62,6 +62,7 @@ private:
     Blk73Processor& proc;
     ReadoutHooks* hooks;
     Meter in, out, gr;
+    Blk73Processor::MeterReading latest { -120.0f, -120.0f, 0.0f };
     std::array<float, kHistory> grHistory {};
     int historyHead = 0;
     juce::Array<float> settings;

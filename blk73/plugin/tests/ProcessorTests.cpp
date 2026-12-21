@@ -234,15 +234,50 @@ static void comp_compresses_and_meters() {
     p.prepareToPlay(44100.0, 512);
     const auto in = noise(2, 44100, 3);
     const auto dry = render(p, in, { 512 });
-    EXPECT(p.meterGrDb.load() < 0.01f);          // off: no reduction reported
+    const auto off = p.takeMeters();
+    EXPECT(off.has_value() && off->grDb < 0.01f); // off: no reduction reported
     setParam(p, blk73::ids::compIn, 1.0f);
     const auto wet = render(p, in, { 512 });
+    (void) p.takeMeters(); // drop the attack onset: measure the settled level
+    render(p, noise(2, 512, 4), { 512 });
+    const auto m = p.takeMeters();
+    EXPECT(m.has_value());
+    if (!m) return;
     std::printf("  comp in: %.1f dB quieter, meter GR %.1f dB, in %.1f dBFS, out %.1f dBFS\n",
-                rmsDb(dry, 22050) - rmsDb(wet, 22050), (double) p.meterGrDb.load(),
-                (double) p.meterInDb.load(), (double) p.meterOutDb.load());
+                rmsDb(dry, 22050) - rmsDb(wet, 22050), (double) m->grDb, (double) m->inDb, (double) m->outDb);
     EXPECT(rmsDb(dry, 22050) - rmsDb(wet, 22050) > 6.0);
-    EXPECT(p.meterGrDb.load() > 6.0f);
-    EXPECT(p.meterOutDb.load() < p.meterInDb.load());
+    EXPECT(m->grDb > 6.0f);
+    EXPECT(m->outDb < m->inDb);
+}
+
+static void meters_keep_transients_between_polls() {
+    // At 48 kHz with 128-sample blocks about twelve blocks run between two 30 Hz screen polls.
+    // A transient in the first of them must still reach the meters.
+    Blk73Processor p;
+    setParam(p, blk73::ids::compIn, 1.0f);
+    setParam(p, blk73::ids::compThresh, -20.0f);
+    p.prepareToPlay(48000.0, 128);
+    const auto silence = [](int n) { AudioBuffer<float> b(2, n); b.clear(); return b; }; // not zeroed by default
+    render(p, silence(4800), { 128 }); // settle, then drain whatever it reported
+    (void) p.takeMeters();
+    AudioBuffer<float> burst(2, 128 * 12);
+    burst.clear();
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < 64; ++i) burst.setSample(c, i, 0.5f * (float) std::sin(0.3 * i));
+    render(p, burst, { 128 });
+    const auto m = p.takeMeters();
+    EXPECT(m.has_value());
+    if (m) {
+        std::printf("  after 12 blocks: in %.1f dBFS, out %.1f dBFS, GR %.1f dB\n", (double) m->inDb, (double) m->outDb,
+                    (double) m->grDb);
+        EXPECT(m->inDb > -12.0f);  // the burst, not the silence of the last block
+        EXPECT(m->grDb > 1.0f);
+    }
+    EXPECT(!p.takeMeters().has_value()); // nothing new since: the screen keeps what it has
+    render(p, silence(128), { 128 });
+    const auto quiet = p.takeMeters();
+    if (quiet) std::printf("  next block: in %.1f dBFS\n", (double) quiet->inDb);
+    EXPECT(quiet.has_value() && quiet->inDb < -60.0f); // a taken peak does not linger
 }
 
 static void old_sessions_load_with_comp_off() {
@@ -294,9 +329,7 @@ static void editor_renders_and_resizes() {
             const float beat = std::pow(0.5f + 0.5f * std::sin((float) i * 0.42f), 3.0f);
             const float inDbu = -6.0f + 14.0f * beat + rng.nextFloat() * 2.0f;
             const float gr = (float) blk73::Compressor::staticGrDb(inDbu, -12.0f, 3.0f);
-            p.meterInDb = inDbu - 18.0f;
-            p.meterGrDb = gr;
-            p.meterOutDb = inDbu - gr + 4.0f - 18.0f;
+            p.publishMeters(inDbu - 18.0f, inDbu - gr + 4.0f - 18.0f, gr);
             sc.poll();
         }
     }
@@ -560,17 +593,13 @@ static void screen_meters_and_idle() {
     std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
     auto& sc = dynamic_cast<Blk73Editor&>(*ed).screen;
     EXPECT(!sc.isPolling()); // never on screen here, so it never polls
-    p.meterInDb = -8.0f;     // +10 dBu
-    p.meterOutDb = -14.0f;
-    p.meterGrDb = 6.0f;
+    p.publishMeters(-8.0f, -14.0f, 6.0f); // in +10 dBu, 6 dB reduction
     EXPECT(sc.poll());
     EXPECT(std::abs(sc.shownGrDb() - 6.0f) < 1e-3f && std::abs(sc.shownInDbu() - 10.0f) < 1e-3f);
     // Signal stops: the meters fall, the history scrolls out, then the screen goes quiet.
-    p.meterInDb = -120.0f;
-    p.meterOutDb = -120.0f;
-    p.meterGrDb = 0.0f;
     int polls = 0;
-    while (sc.poll() && polls < 1000) ++polls;
+    do p.publishMeters(-120.0f, -120.0f, 0.0f); // silence, one block per poll
+    while (sc.poll() && ++polls < 1000);
     std::printf("  screen idle after %d polls (%.1f s)\n", polls, polls / 30.0);
     EXPECT(polls >= blk73::ui::CompScreen::kHistory && polls < 300);
     EXPECT(sc.shownGrDb() < 0.05f);
@@ -657,6 +686,7 @@ int main() {
         { "layouts", layouts },
         { "state_round_trip", state_round_trip },
         { "comp_compresses_and_meters", comp_compresses_and_meters },
+        { "meters_keep_transients_between_polls", meters_keep_transients_between_polls },
         { "old_sessions_load_with_comp_off", old_sessions_load_with_comp_off },
         { "editor_renders_and_resizes", editor_renders_and_resizes },
         { "assets_present_and_sized", assets_present_and_sized },

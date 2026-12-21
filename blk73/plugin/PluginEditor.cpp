@@ -172,9 +172,12 @@ bool ui::CompScreen::poll()
         return std::array<float, 7> { in.level, in.peak, out.level, out.peak, gr.level, gr.peak, 0.0f };
     };
     const auto before = snapshot();
-    in.update(proc.meterInDb.load(std::memory_order_relaxed) + kDbuOffset, kLoDbu, dt);
-    out.update(proc.meterOutDb.load(std::memory_order_relaxed) + kDbuOffset, kLoDbu, dt);
-    gr.update(proc.meterGrDb.load(std::memory_order_relaxed), 0.0f, dt);
+    // Peaks of every block since the last poll; with no new block (very large host buffers) the
+    // last reading stands, so the meters do not dip between blocks.
+    if (const auto m = proc.takeMeters()) latest = *m;
+    in.update(latest.inDb + kDbuOffset, kLoDbu, dt);
+    out.update(latest.outDb + kDbuOffset, kLoDbu, dt);
+    gr.update(latest.grDb, 0.0f, dt);
 
     // The history scrolls only while there is something in it.
     float histMax = 0.0f;

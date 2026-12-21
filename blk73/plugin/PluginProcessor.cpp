@@ -175,9 +175,35 @@ void Blk73Processor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
     for (int ch = numCh; ch < buffer.getNumChannels(); ++ch)
         buffer.clear(ch, 0, n);
 
-    meterInDb.store(inPk, std::memory_order_relaxed);
-    meterOutDb.store(outPk, std::memory_order_relaxed);
-    meterGrDb.store(grPk, std::memory_order_relaxed);
+    publishMeters(inPk, outPk, grPk);
+}
+
+namespace {
+// Lock-free running maximum: the audio thread never waits on the editor.
+void foldMax(std::atomic<float>& a, float v)
+{
+    float cur = a.load(std::memory_order_relaxed);
+    while (v > cur && !a.compare_exchange_weak(cur, v, std::memory_order_relaxed)) {}
+}
+} // namespace
+
+void Blk73Processor::publishMeters(float inDb, float outDb, float grDb)
+{
+    foldMax(meterInDb, inDb);
+    foldMax(meterOutDb, outDb);
+    foldMax(meterGrDb, grDb);
+    meterBlocks.fetch_add(1, std::memory_order_release);
+}
+
+std::optional<Blk73Processor::MeterReading> Blk73Processor::takeMeters()
+{
+    const auto blocks = meterBlocks.load(std::memory_order_acquire);
+    if (blocks == meterBlocksTaken) return std::nullopt;
+    meterBlocksTaken = blocks;
+    // Take and reset in one step each, so a peak published meanwhile is kept for the next take.
+    return MeterReading { meterInDb.exchange(-120.0f, std::memory_order_relaxed),
+                          meterOutDb.exchange(-120.0f, std::memory_order_relaxed),
+                          meterGrDb.exchange(0.0f, std::memory_order_relaxed) };
 }
 
 blk73::Eq Blk73Processor::currentEq(double sampleRate) const
