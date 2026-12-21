@@ -166,7 +166,7 @@ void ui::Drawer::resized()
 
 void ui::Drawer::paint(Graphics& g)
 {
-    const auto handle = Rectangle<float>(140.0f, (float) handleH).withCentre({ getWidth() * 0.5f, handleH * 0.5f + 1.0f });
+    const auto handle = Rectangle<float>(140.0f, (float) handleH).withCentre({ (float) getWidth() * 0.5f, (float) handleH * 0.5f + 1.0f });
     // Handle: a machined pull tab.
     Path tab;
     tab.addRoundedRectangle(handle.getX(), handle.getY(), handle.getWidth(), handle.getHeight() + 6.0f, 6.0f, 6.0f,
@@ -232,8 +232,7 @@ Blk73Editor::Blk73Editor(Blk73Processor& p)
       low(*p.apvts.getParameter(blk73::ids::lowFreq), assets::ring5, *p.apvts.getParameter(blk73::ids::lowGain), assets::cap, &hooks),
       eqIn(*p.apvts.getParameter(blk73::ids::eqIn), "EQ IN"),
       output(*p.apvts.getParameter(blk73::ids::output), assets::trim, &hooks),
-      drawer(p, &hooks),
-      proc(p)
+      drawer(p, &hooks)
 {
     hooks.show = [this](Component& c, const RangedAudioParameter& prm) { readout.showFor(c, prm); };
     hooks.hide = [this] { readout.setVisible(false); };

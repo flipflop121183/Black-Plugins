@@ -259,6 +259,10 @@ static float plain(Blk73Processor& p, const char* id) {
     return prm->convertFrom0to1(prm->getValue());
 }
 
+// Parameter values snap to their 0.1 grid, which leaves float residue (about 1e-6 on
+// arm64 with FMA), so compare plain values with a tolerance far below one step.
+static bool near(float a, float b) { return std::abs(a - b) < 1e-3f; }
+
 static void assets_present_and_sized() {
     const auto square = [](const char* name, int frames, int px) {
         const auto img = assets::load(name);
@@ -305,9 +309,9 @@ static void stepped_drag_snaps() {
     k.setBounds(0, 0, 120, 120);
     const float perStep = k.control.pixelsForFullRange / 4.0f;
     drag(k, { 60, 60 }, { 60.0f + perStep / 3.0f, 60 });
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::hpf), 0.0f));
+    EXPECT(near(plain(p, blk73::ids::hpf), 0.0f));
     drag(k, { 60, 60 }, { 60.0f + perStep * 2.0f / 3.0f, 60 });
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::hpf), 1.0f));
+    EXPECT(near(plain(p, blk73::ids::hpf), 1.0f));
     // Continuous control: shift-drag moves far less than a plain drag.
     StripKnob out(*p.apvts.getParameter(blk73::ids::output), assets::trim);
     out.setBounds(0, 0, 64, 64);
@@ -335,11 +339,11 @@ static void concentric_drag_routes() {
     k.setBounds(0, 0, 120, 120);
     drag(k, { 60, 60 }, { 60, 20 });                    // on the cap, upwards
     EXPECT(plain(p, blk73::ids::midGain) > 1.0f);
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::midFreq), 0.0f));
+    EXPECT(near(plain(p, blk73::ids::midFreq), 0.0f));
     setParam(p, blk73::ids::midGain, 0.0f);
     drag(k, { 60, 12 }, { 60, -80 });                   // on the ring
     EXPECT(plain(p, blk73::ids::midFreq) >= 1.0f);
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::midGain), 0.0f));
+    EXPECT(near(plain(p, blk73::ids::midGain), 0.0f));
 }
 
 static void concentric_drag_is_captured() {
@@ -349,7 +353,7 @@ static void concentric_drag_is_captured() {
     k.setBounds(0, 0, 120, 120);
     drag(k, { 60, 60 }, { 60, 10 }); // starts on the cap, ends over the ring
     EXPECT(plain(p, blk73::ids::lowGain) > 1.0f);
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::lowFreq), 0.0f));
+    EXPECT(near(plain(p, blk73::ids::lowFreq), 0.0f));
 }
 
 static void lamp_toggles_param() {
@@ -363,7 +367,7 @@ static void lamp_toggles_param() {
         b->mouseUp(mouseAt(*b, { 30, 20 }, { 30, 20 }));
     }
     EXPECT(!eq.isOn() && mic.isOn());
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::input), 1.0f)); // Mic
+    EXPECT(near(plain(p, blk73::ids::input), 1.0f)); // Mic
 }
 
 static void curve_refreshes_only_while_open() {
@@ -399,7 +403,7 @@ static void double_click_is_one_gesture() {
     k.mouseDoubleClick(at);
     k.mouseUp(mouseAt(k, { 32, 32 }, { 32, 32 }));
     prm->removeListener(&g);
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::output), 0.0f));
+    EXPECT(near(plain(p, blk73::ids::output), 0.0f));
     EXPECT(g.maxDepth == 1 && g.depth == 0);
 }
 
@@ -411,14 +415,14 @@ static void wheel_steps_need_real_travel() {
     MouseWheelDetails w {};
     w.deltaY = 0.01f;                                // a light trackpad swipe: many tiny events
     for (int i = 0; i < 5; ++i) k.mouseWheelMove(ev, w);
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::gain), 4.0f));
+    EXPECT(near(plain(p, blk73::ids::gain), 4.0f));
     w.isInertial = true;                             // momentum after the finger lifts is ignored
     for (int i = 0; i < 50; ++i) k.mouseWheelMove(ev, w);
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::gain), 4.0f));
+    EXPECT(near(plain(p, blk73::ids::gain), 4.0f));
     w.isInertial = false;
     w.deltaY = 0.14f;                                // one notch of a mouse wheel = one detent
     k.mouseWheelMove(ev, w);
-    EXPECT(approximatelyEqual(plain(p, blk73::ids::gain), 5.0f));
+    EXPECT(near(plain(p, blk73::ids::gain), 5.0f));
 }
 
 static void drawer_only_takes_clicks_on_its_parts() {

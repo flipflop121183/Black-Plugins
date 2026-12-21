@@ -74,7 +74,4 @@ public:
     blk73::ui::StripKnob output;
     blk73::ui::Drawer drawer;
     blk73::ui::Readout readout;
-
-private:
-    Blk73Processor& proc;
 };
