@@ -178,8 +178,9 @@ void StripKnob::mouseExit(const MouseEvent& e)
 // ── ConcentricKnob ───────────────────────────────────────────────────────────
 ConcentricKnob::ConcentricKnob(RangedAudioParameter& o, const assets::Strip& ring,
                                RangedAudioParameter& i, const assets::Strip& c, ReadoutHooks* h)
-    : outer(o, [this] { repaint(); if (hooks && hooks->show && active == Part::outer) hooks->show(*this, outer.param); }),
-      inner(i, [this] { repaint(); if (hooks && hooks->show && active == Part::inner) hooks->show(*this, inner.param); }),
+    // The read-out follows the part being dragged, or, with no drag (mouse wheel), the hovered part.
+    : outer(o, [this] { repaint(); if (hooks && hooks->show && showsReadoutFor(Part::outer)) hooks->show(*this, outer.param); }),
+      inner(i, [this] { repaint(); if (hooks && hooks->show && showsReadoutFor(Part::inner)) hooks->show(*this, inner.param); }),
       ringStrip(ring), capStrip(c),
       ringImage(assets::load(ring.resource)), capImage(assets::load(c.resource)), hooks(h)
 {

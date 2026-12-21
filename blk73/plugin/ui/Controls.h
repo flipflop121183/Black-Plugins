@@ -102,6 +102,7 @@ public:
 private:
     ParamControl* controlFor(Part);
     void setHover(Part);
+    bool showsReadoutFor(Part p) const { return active != Part::none ? active == p : hover == p; }
     juce::Image ringImage, capImage;
     ReadoutHooks* hooks;
     Part hover = Part::none, active = Part::none;

@@ -165,6 +165,16 @@ float ui::CompScreen::ratioValue() const
     return blk73::kCompRatios[jlimit(0, 4, roundToInt(ratio.normalised() * 4.0f))];
 }
 
+float ui::CompScreen::outputDbu(float inDbu) const
+{
+    // What the compressor outputs at a steady level: reduction plus makeup when engaged; when
+    // out it is bit-transparent, makeup included.
+    const auto& prm = proc.apvts;
+    if (prm.getRawParameterValue(blk73::ids::compIn)->load() < 0.5f) return inDbu;
+    return inDbu - (float) blk73::Compressor::staticGrDb(inDbu, threshDbu(), ratioValue())
+           + prm.getRawParameterValue(blk73::ids::compMakeup)->load();
+}
+
 bool ui::CompScreen::poll()
 {
     constexpr float dt = 1.0f / 30.0f;
@@ -229,7 +239,7 @@ void ui::CompScreen::paint(Graphics& g)
     glassWindow(g, r);
     const bool engaged = proc.apvts.getRawParameterValue(blk73::ids::compIn)->load() > 0.5f;
     const float ink = engaged ? 1.0f : 0.45f;
-    const float thr = threshDbu(), rat = ratioValue();
+    const float thr = threshDbu();
 
     // ── Transfer curve ──
     g.saveState();
@@ -246,7 +256,7 @@ void ui::CompScreen::paint(Graphics& g)
     const int n = jmax(2, roundToInt(graph.getWidth()));
     for (int i = 0; i < n; ++i) {
         const float x = kLoDbu + (kHiDbu - kLoDbu) * (float) i / (float) (n - 1);
-        const auto pt = graphPoint(x, x - (float) blk73::Compressor::staticGrDb(x, thr, rat));
+        const auto pt = graphPoint(x, outputDbu(x));
         if (i == 0) curve.startNewSubPath(pt); else curve.lineTo(pt);
     }
     g.setColour(kPhosphor.withAlpha(0.22f * ink));
@@ -254,12 +264,12 @@ void ui::CompScreen::paint(Graphics& g)
     g.setColour(kPhosphor.withAlpha(ink));
     g.strokePath(curve, PathStrokeType(1.6f, PathStrokeType::curved));
     // Threshold marker and the live input level riding the curve.
-    const auto tp = graphPoint(thr, thr);
+    const auto tp = graphPoint(thr, outputDbu(thr));
     g.setColour(kPhosphor.withAlpha(0.35f * ink));
     g.drawVerticalLine(roundToInt(tp.x), tp.y, graph.getBottom());
     if (in.level > kLoDbu + 0.5f) {
         const float x = jmin(in.level, kHiDbu);
-        const auto dot = graphPoint(x, x - (float) blk73::Compressor::staticGrDb(x, thr, rat));
+        const auto dot = graphPoint(x, outputDbu(x));
         g.setColour(kGrInk.withAlpha(0.3f * ink));
         g.fillEllipse(Rectangle<float>(11.0f, 11.0f).withCentre(dot));
         g.setColour(kGrInk.withAlpha(ink));

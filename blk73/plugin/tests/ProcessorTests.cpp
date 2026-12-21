@@ -500,6 +500,23 @@ struct GestureDepth final : AudioProcessorParameter::Listener {
     }
 };
 
+static void concentric_wheel_refreshes_readout() {
+    // Wheel over a hovered part (no mouse button): the value read-out follows the change.
+    Blk73Processor p;
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    auto& e = dynamic_cast<Blk73Editor&>(*ed);
+    auto& k = e.mid;
+    const auto c = k.getLocalBounds().toFloat().getCentre();
+    k.mouseMove(mouseAt(k, c, c));
+    const auto before = e.readout.text;
+    MouseWheelDetails w {};
+    w.deltaY = 0.5f;
+    k.mouseWheelMove(mouseAt(k, c, c), w);
+    std::printf("  read-out '%s' -> '%s'\n", before.toRawUTF8(), e.readout.text.toRawUTF8());
+    EXPECT(e.readout.text != before);
+    EXPECT(e.readout.text.contains(blk73::ui::formatValue(k.inner.param)));
+}
+
 static void double_click_is_one_gesture() {
     Blk73Processor p;
     setParam(p, blk73::ids::output, 6.0f);
@@ -606,6 +623,20 @@ static void screen_meters_and_idle() {
     EXPECT(!sc.poll()); // nothing moves: no repaint
 }
 
+static void screen_curve_includes_makeup() {
+    // The drawn transfer function must match what the compressor outputs, makeup included.
+    Blk73Processor p;
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    auto& sc = dynamic_cast<Blk73Editor&>(*ed).screen;
+    setParam(p, blk73::ids::compIn, 1.0f);
+    setParam(p, blk73::ids::compThresh, 0.0f);
+    setParam(p, blk73::ids::compMakeup, 6.0f);
+    EXPECT(near(sc.outputDbu(-12.0f), -6.0f));  // below threshold: only the makeup
+    EXPECT(near(sc.outputDbu(10.0f), 10.0f - (float) blk73::Compressor::staticGrDb(10.0, 0.0f, 2.0f) + 6.0f));
+    setParam(p, blk73::ids::compIn, 0.0f);
+    EXPECT(near(sc.outputDbu(-12.0f), -12.0f)); // out: bit-transparent, no makeup
+}
+
 static void drawer_closed_by_default() {
     Blk73Processor p;
     std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
@@ -700,6 +731,8 @@ int main() {
         { "every_parameter_has_a_control", every_parameter_has_a_control },
         { "screen_drag_sets_threshold_and_ratio", screen_drag_sets_threshold_and_ratio },
         { "screen_meters_and_idle", screen_meters_and_idle },
+        { "screen_curve_includes_makeup", screen_curve_includes_makeup },
+        { "concentric_wheel_refreshes_readout", concentric_wheel_refreshes_readout },
         { "drawer_closed_by_default", drawer_closed_by_default },
         { "drawer_state_not_saved", drawer_state_not_saved },
         { "curve_refreshes_only_while_open", curve_refreshes_only_while_open },
