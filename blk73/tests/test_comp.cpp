@@ -6,6 +6,7 @@
 using blk73::CompParams;
 using blk73::Compressor;
 static constexpr double kCompFs = 96000.0;
+static constexpr double kTwoPi = 6.283185307179586; // M_PI is not standard (MSVC lacks it)
 static constexpr double kDbuToDbfs = -18.0;
 
 static double dbToLin(double db) { return std::pow(10.0, db / 20.0); }
@@ -20,7 +21,7 @@ static double settledOutPeakDbu(Compressor& c, double peakDbu, double secs = 1.0
     const int n = (int) (kCompFs * secs);
     std::vector<float> l((size_t) n), r((size_t) n);
     const double a = dbToLin(peakDbu + kDbuToDbfs);
-    for (int i = 0; i < n; ++i) l[(size_t) i] = r[(size_t) i] = (float) (a * std::sin(2 * M_PI * 1000.0 * i / kCompFs));
+    for (int i = 0; i < n; ++i) l[(size_t) i] = r[(size_t) i] = (float) (a * std::sin(kTwoPi * 1000.0 * i / kCompFs));
     c.process(l.data(), r.data(), n);
     double pk = 0;
     for (int i = n - (int) (kCompFs * tail); i < n; ++i) pk = std::max(pk, (double) std::fabs(l[(size_t) i]));
@@ -104,7 +105,7 @@ TEST(comp_stereo_link) {
     const int n = (int) kCompFs;
     std::vector<float> l((size_t) n), r((size_t) n);
     for (int i = 0; i < n; ++i) {
-        const double s = std::sin(2 * M_PI * 1000.0 * i / kCompFs);
+        const double s = std::sin(kTwoPi * 1000.0 * i / kCompFs);
         l[(size_t) i] = (float) (dbToLin(10.0 + kDbuToDbfs) * s);
         r[(size_t) i] = (float) (dbToLin(-20.0 + kDbuToDbfs) * s);
     }
@@ -120,7 +121,7 @@ TEST(comp_off_is_bit_transparent_and_switch_is_smooth) {
     c.setParams(p); c.snapParams();
     const int n = 4800;
     std::vector<float> l((size_t) n), r((size_t) n);
-    for (int i = 0; i < n; ++i) l[(size_t) i] = r[(size_t) i] = (float) (0.5 * std::sin(2 * M_PI * 1000.0 * i / kCompFs));
+    for (int i = 0; i < n; ++i) l[(size_t) i] = r[(size_t) i] = (float) (0.5 * std::sin(kTwoPi * 1000.0 * i / kCompFs));
     auto l0 = l;
     c.process(l.data(), r.data(), n);
     CHECK(l == l0); // off: untouched, even with heavy settings dialled in
@@ -129,7 +130,7 @@ TEST(comp_off_is_bit_transparent_and_switch_is_smooth) {
     p.in = true; c.setParams(p);
     double maxStep = 0, sigStep = 0;
     std::vector<float> a((size_t) n), b((size_t) n);
-    for (int i = 0; i < n; ++i) a[(size_t) i] = b[(size_t) i] = (float) (0.5 * std::sin(2 * M_PI * 1000.0 * (i + n) / kCompFs));
+    for (int i = 0; i < n; ++i) a[(size_t) i] = b[(size_t) i] = (float) (0.5 * std::sin(kTwoPi * 1000.0 * (i + n) / kCompFs));
     auto a0 = a;
     c.process(a.data(), b.data(), n);
     for (int i = 1; i < n; ++i) {

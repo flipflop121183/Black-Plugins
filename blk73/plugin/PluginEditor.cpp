@@ -634,10 +634,10 @@ void Blk73Editor::Content::paint(Graphics& g)
     silk::text(g, "OUTPUT dB", { kOutC.x, kOutC.y + 86.0f }, 11.0f);
 
     // ── Compressor band ──
-    const float titleW = 220.0f, mid = r.getWidth() * 0.5f;
-    engravedLine(g, { 36.0f, kBandY }, { mid - titleW * 0.5f, kBandY });
-    engravedLine(g, { mid + titleW * 0.5f, kBandY }, { r.getWidth() - 36.0f, kBandY });
-    silk::text(g, "STEREO BUS COMPRESSOR", { mid, kBandY + 1.0f }, 11.0f);
+    const float titleW = 220.0f, bandMid = r.getWidth() * 0.5f;
+    engravedLine(g, { 36.0f, kBandY }, { bandMid - titleW * 0.5f, kBandY });
+    engravedLine(g, { bandMid + titleW * 0.5f, kBandY }, { r.getWidth() - 36.0f, kBandY });
+    silk::text(g, "STEREO BUS COMPRESSOR", { bandMid, kBandY + 1.0f }, 11.0f);
     // A machined bezel around the display window.
     const auto bezel = kScreen.toFloat().expanded(7.0f);
     g.setGradientFill(ColourGradient(Colour(0xff2b2d31), bezel.getTopLeft(), Colour(0xff0c0d0f), bezel.getBottomLeft(), false));
