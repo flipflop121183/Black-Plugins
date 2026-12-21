@@ -74,7 +74,9 @@ private:
 class ConcentricKnob final : public juce::Component {
 public:
     enum class Part { none, inner, outer };
-    static constexpr float capRadiusFraction = 0.29f; // of the component width
+    // Between the cap edge (0.80/1.10 of its 140/240-scaled frame = 0.212 w) and the ring's
+    // bore (0.50/1.10 x 0.5 = 0.227 w), from the render geometry in render_assets.py.
+    static constexpr float capRadiusFraction = 0.22f; // of the component width
 
     ConcentricKnob(juce::RangedAudioParameter& outer, const assets::Strip& ring,
                    juce::RangedAudioParameter& inner, const assets::Strip& cap, ReadoutHooks* = nullptr);

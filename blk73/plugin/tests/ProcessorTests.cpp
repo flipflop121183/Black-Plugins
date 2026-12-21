@@ -329,6 +329,9 @@ static void concentric_hit_test() {
     k.setBounds(0, 0, 120, 120);
     EXPECT(k.partAt({ 60, 60 }) == ConcentricKnob::Part::inner);
     EXPECT(k.partAt({ 60.0f + 0.4f * 120.0f, 60 }) == ConcentricKnob::Part::outer);
+    // The visible ring starts where the cap ends (~26.5 px at 120 px): its inner edge is the ring.
+    EXPECT(k.partAt({ 92, 60 }) == ConcentricKnob::Part::outer);
+    EXPECT(k.partAt({ 84, 60 }) == ConcentricKnob::Part::inner); // on the cap, near its edge
     EXPECT(k.partAt({ 2, 2 }) == ConcentricKnob::Part::none);
 }
 
