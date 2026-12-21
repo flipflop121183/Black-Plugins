@@ -269,7 +269,7 @@ static void assets_present_and_sized() {
     square(assets::ring5.resource, assets::ring5.frames, 240);
     square(assets::ring7.resource, assets::ring7.frames, 240);
     square(assets::cap.resource, assets::cap.frames, 140);
-    square(assets::trim.resource, assets::trim.frames, 120);
+    square(assets::trim.resource, assets::trim.frames, 128);
     const auto lamp = assets::load(assets::lamp);
     EXPECT(lamp.getWidth() == 96 && lamp.getHeight() == 128);
     const auto plate = assets::load(assets::plate);
@@ -364,6 +364,71 @@ static void lamp_toggles_param() {
     }
     EXPECT(!eq.isOn() && mic.isOn());
     EXPECT(approximatelyEqual(plain(p, blk73::ids::input), 1.0f)); // Mic
+}
+
+static void curve_refreshes_only_while_open() {
+    Blk73Processor p;
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    auto& e = dynamic_cast<Blk73Editor&>(*ed);
+    EXPECT(!e.drawer.curve.isPolling());   // closed drawer: no timer at all
+    e.drawer.setOpen(true, false);
+    EXPECT(e.drawer.curve.isPolling());    // open: follows knobs and automation
+    e.drawer.setOpen(false, false);
+    EXPECT(!e.drawer.curve.isPolling());
+}
+
+struct GestureDepth final : AudioProcessorParameter::Listener {
+    int depth = 0, maxDepth = 0;
+    void parameterValueChanged(int, float) override {}
+    void parameterGestureChanged(int, bool starting) override {
+        depth += starting ? 1 : -1;
+        maxDepth = jmax(maxDepth, depth);
+    }
+};
+
+static void double_click_is_one_gesture() {
+    Blk73Processor p;
+    setParam(p, blk73::ids::output, 6.0f);
+    auto* prm = p.apvts.getParameter(blk73::ids::output);
+    GestureDepth g;
+    prm->addListener(&g);
+    StripKnob k(*prm, assets::trim);
+    k.setBounds(0, 0, 64, 64);
+    const auto at = mouseAt(k, { 32, 32 }, { 32, 32 }, ModifierKeys::leftButtonModifier);
+    k.mouseDown(at);           // JUCE order for a double-click: down, double-click, up
+    k.mouseDoubleClick(at);
+    k.mouseUp(mouseAt(k, { 32, 32 }, { 32, 32 }));
+    prm->removeListener(&g);
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::output), 0.0f));
+    EXPECT(g.maxDepth == 1 && g.depth == 0);
+}
+
+static void wheel_steps_need_real_travel() {
+    Blk73Processor p;
+    StripKnob k(*p.apvts.getParameter(blk73::ids::gain), assets::gainRed); // starts at 0 dB (index 4)
+    k.setBounds(0, 0, 120, 120);
+    const auto ev = mouseAt(k, { 60, 60 }, { 60, 60 });
+    MouseWheelDetails w {};
+    w.deltaY = 0.01f;                                // a light trackpad swipe: many tiny events
+    for (int i = 0; i < 5; ++i) k.mouseWheelMove(ev, w);
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::gain), 4.0f));
+    w.isInertial = true;                             // momentum after the finger lifts is ignored
+    for (int i = 0; i < 50; ++i) k.mouseWheelMove(ev, w);
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::gain), 4.0f));
+    w.isInertial = false;
+    w.deltaY = 0.14f;                                // one notch of a mouse wheel = one detent
+    k.mouseWheelMove(ev, w);
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::gain), 5.0f));
+}
+
+static void drawer_only_takes_clicks_on_its_parts() {
+    Blk73Processor p;
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    auto& d = dynamic_cast<Blk73Editor&>(*ed).drawer;
+    d.setOpen(true, false);
+    EXPECT(d.hitTest(d.getWidth() / 2, 10));         // the handle
+    EXPECT(!d.hitTest(10, 10));                      // beside the handle: knobs underneath get it
+    EXPECT(d.hitTest(10, blk73::ui::Drawer::handleH + 20)); // the tray
 }
 
 static void collectParams(Component& c, std::set<String>& ids) {
@@ -477,6 +542,10 @@ int main() {
         { "every_parameter_has_a_control", every_parameter_has_a_control },
         { "drawer_closed_by_default", drawer_closed_by_default },
         { "drawer_state_not_saved", drawer_state_not_saved },
+        { "curve_refreshes_only_while_open", curve_refreshes_only_while_open },
+        { "double_click_is_one_gesture", double_click_is_one_gesture },
+        { "wheel_steps_need_real_travel", wheel_steps_need_real_travel },
+        { "drawer_only_takes_clicks_on_its_parts", drawer_only_takes_clicks_on_its_parts },
         { "tail_length_covers_ringing", tail_length_covers_ringing },
         { "report_cpu", report_cpu },
     };

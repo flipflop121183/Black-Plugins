@@ -9,7 +9,8 @@ class CurveView final : public juce::Component, private juce::Timer {
 public:
     explicit CurveView(Blk73Processor& p);
     void paint(juce::Graphics&) override;
-    void visibilityChanged() override;
+    void setActive(bool shouldPoll); // poll parameters only while the drawer is open
+    bool isPolling() const { return isTimerRunning(); }
 
 private:
     void timerCallback() override;
@@ -35,6 +36,7 @@ public:
     juce::Rectangle<int> boundsFor(bool open) const;
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool hitTest(int x, int y) override;
     void mouseUp(const juce::MouseEvent&) override;
 
     static constexpr int handleH = 22, trayH = 150, trayW = 560;

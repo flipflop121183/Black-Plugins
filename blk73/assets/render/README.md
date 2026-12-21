@@ -17,7 +17,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy numpy pillow   # bpy 5.x whee
 | `ring_5.png` | 5 | −60° … +60° | 240 px |
 | `ring_7.png` | 7 | −90° … +90° | 240 px |
 | `cap.png` | 129 | −150° … +150° | 140 px |
-| `trim.png` | 129 | −150° … +150° | 120 px |
+| `trim.png` | 129 | −150° … +150° | 128 px |
 | `lamp.png` | 2 (off, on) | — | 96 × 64 |
 | `plate.png` | 1 | — | 2200 × 720 |
 

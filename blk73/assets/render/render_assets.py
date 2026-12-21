@@ -302,7 +302,7 @@ STRIPS = {
     'ring_5':   (5,  -60.0,  60.0, 240, build_ring),
     'ring_7':   (7,  -90.0,  90.0, 240, build_ring),
     'cap':      (129, -150.0, 150.0, 140, build_cap),
-    'trim':     (129, -150.0, 150.0, 120, build_trim),
+    'trim':     (129, -150.0, 150.0, 128, build_trim),
 }
 
 

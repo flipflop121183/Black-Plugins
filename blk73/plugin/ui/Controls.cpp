@@ -85,16 +85,26 @@ void ParamControl::setNormalised(float norm)
     attachment.setValueAsCompleteGesture(param.convertFrom0to1(norm));
 }
 
-void ParamControl::wheel(float delta, bool fine)
+void ParamControl::wheel(float delta, bool fine, bool inertial)
 {
-    if (approximatelyEqual(delta, 0.0f)) return;
-    if (const int n = numSteps(); n > 1)
-        setNormalised(normalised() + (delta > 0 ? 1.0f : -1.0f) / (float) (n - 1)); // one detent per notch
-    else
+    if (inertial || approximatelyEqual(delta, 0.0f)) return;
+    if (const int n = numSteps(); n > 1) {
+        constexpr float notch = 0.1f;
+        wheelTravel += delta;
+        if (std::abs(wheelTravel) < notch) return;
+        const float dir = wheelTravel > 0.0f ? 1.0f : -1.0f;
+        wheelTravel = 0.0f;
+        setNormalised(normalised() + dir / (float) (n - 1));
+    } else {
         setNormalised(normalised() + delta * (fine ? 0.03f : 0.15f));
+    }
 }
 
-void ParamControl::resetToDefault() { setNormalised(param.getDefaultValue()); }
+void ParamControl::resetToDefault()
+{
+    if (dragging) setDuringGesture(param.getDefaultValue()); // mouse-down already opened the gesture
+    else setNormalised(param.getDefaultValue());
+}
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 static void drawFrame(Graphics& g, const Image& strip, int frame, Rectangle<float> dest)
@@ -152,7 +162,7 @@ void StripKnob::mouseDoubleClick(const MouseEvent&) { control.resetToDefault(); 
 
 void StripKnob::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& w)
 {
-    control.wheel(std::abs(w.deltaY) >= std::abs(w.deltaX) ? w.deltaY : -w.deltaX, e.mods.isShiftDown());
+    control.wheel(std::abs(w.deltaY) >= std::abs(w.deltaX) ? w.deltaY : -w.deltaX, e.mods.isShiftDown(), w.isInertial);
 }
 
 void StripKnob::mouseEnter(const MouseEvent&)
@@ -265,12 +275,13 @@ void ConcentricKnob::mouseUp(const MouseEvent& e)
 
 void ConcentricKnob::mouseDoubleClick(const MouseEvent& e)
 {
-    if (auto* c = controlFor(partAt(e.position))) c->resetToDefault();
+    // The part grabbed by the mouse-down that preceded this double-click, whose gesture is open.
+    if (auto* c = controlFor(active != Part::none ? active : partAt(e.position))) c->resetToDefault();
 }
 
 void ConcentricKnob::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& w)
 {
-    if (auto* c = controlFor(partAt(e.position))) c->wheel(std::abs(w.deltaY) >= std::abs(w.deltaX) ? w.deltaY : -w.deltaX, e.mods.isShiftDown());
+    if (auto* c = controlFor(partAt(e.position))) c->wheel(std::abs(w.deltaY) >= std::abs(w.deltaX) ? w.deltaY : -w.deltaX, e.mods.isShiftDown(), w.isInertial);
 }
 
 // ── LampButton ───────────────────────────────────────────────────────────────

@@ -23,8 +23,10 @@ public:
     void beginDrag();
     void dragBy(float pixels, bool fine); // positive = clockwise
     void endDrag();
-    void wheel(float delta, bool fine);   // delta in wheel units (one notch ≈ 0.1–1)
-    void resetToDefault();
+    // delta in wheel units (a mouse-wheel notch is about 0.14). Stepped parameters move one
+    // detent per notch's worth of travel; momentum (inertial) events are ignored.
+    void wheel(float delta, bool fine, bool inertial);
+    void resetToDefault(); // inside an open drag gesture when there is one (double-click)
     void setNormalised(float); // complete gesture
 
     juce::RangedAudioParameter& param;
@@ -36,6 +38,7 @@ private:
     float dragStart = 0.0f;  // normalised at mouse-down
     float dragTravel = 0.0f; // normalised travel since mouse-down
     bool dragging = false;
+    float wheelTravel = 0.0f;
     juce::ParameterAttachment attachment;
 };
 

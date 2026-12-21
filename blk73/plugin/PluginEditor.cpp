@@ -36,10 +36,11 @@ void engravedLine(Graphics& g, Point<float> a, Point<float> b)
 // ── Curve ────────────────────────────────────────────────────────────────────
 ui::CurveView::CurveView(Blk73Processor& p) : proc(p) {}
 
-void ui::CurveView::visibilityChanged()
+void ui::CurveView::setActive(bool shouldPoll)
 {
-    // Only poll while it can be seen: a closed drawer costs nothing.
-    if (isShowing()) startTimerHz(30); else stopTimer();
+    // Polls only while the drawer is open, so a closed drawer costs nothing.
+    if (shouldPoll) { snapshot.clear(); startTimerHz(30); repaint(); }
+    else stopTimer();
 }
 
 void ui::CurveView::timerCallback()
@@ -149,6 +150,7 @@ void ui::Drawer::setOpen(bool o, bool animate)
     auto& anim = Desktop::getInstance().getAnimator();
     if (animate) anim.animateComponent(this, boundsFor(open), 1.0f, 160, false, 1.0, 0.4);
     else { anim.cancelAnimation(this, false); setBounds(boundsFor(open)); }
+    curve.setActive(open);
     if (open) toFront(false);
     repaint();
 }
@@ -202,6 +204,14 @@ void ui::Drawer::paint(Graphics& g)
     };
     knobScale(mix, { "0", "", "50", "", "100" }, "MIX %");
     knobScale(quality, { "2x", "4x", "8x" }, "QUALITY");
+}
+
+bool ui::Drawer::hitTest(int x, int y)
+{
+    // Only the pull tab and the tray itself are solid: the strips either side of the tab
+    // let clicks through to the knobs underneath.
+    if (y >= handleH) return true;
+    return std::abs(x - getWidth() / 2) < 70;
 }
 
 void ui::Drawer::mouseUp(const MouseEvent& e)
