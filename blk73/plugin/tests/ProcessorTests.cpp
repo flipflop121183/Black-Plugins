@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include <cstdio>
 #include <random>
+#include <set>
 
 using namespace juce;
 
@@ -214,15 +215,19 @@ static void state_round_trip() {
 }
 
 static void editor_renders_and_resizes() {
-    // Renders the editor (and, with BLK73_SNAPSHOT=<file.png>, saves it for review).
+    // Renders the editor (and, with BLK73_SNAPSHOT=<file.png>, saves it for review;
+    // BLK73_SNAPSHOT_OPEN=1 opens the extras drawer first).
     Blk73Processor p;
     configure(p);
     std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
     EXPECT(ed->getWidth() == Blk73Editor::kBaseW && ed->getHeight() == Blk73Editor::kBaseH);
     ed->setSize(Blk73Editor::kBaseW * 3 / 2, Blk73Editor::kBaseH * 3 / 2);
     EXPECT(ed->getWidth() == Blk73Editor::kBaseW * 3 / 2);
+    EXPECT(ed->getHeight() == Blk73Editor::kBaseH * 3 / 2); // aspect stays locked
     ed->setSize(Blk73Editor::kBaseW, Blk73Editor::kBaseH);
-    const auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, 2.0f);
+    if (std::getenv("BLK73_SNAPSHOT_OPEN")) dynamic_cast<Blk73Editor&>(*ed).drawer.setOpen(true, false);
+    const float scale = std::getenv("BLK73_SNAPSHOT_SCALE") ? (float) std::atof(std::getenv("BLK73_SNAPSHOT_SCALE")) : 2.0f;
+    const auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, scale);
     EXPECT(img.isValid());
     if (auto* path = std::getenv("BLK73_SNAPSHOT")) {
         File f(String::fromUTF8(path));
@@ -230,6 +235,178 @@ static void editor_renders_and_resizes() {
         FileOutputStream os(f);
         PNGImageFormat().writeImageToStream(img, os);
     }
+}
+
+// ── hardware UI ──────────────────────────────────────────────────────────────
+namespace assets = blk73::ui::assets;
+using blk73::ui::ConcentricKnob;
+using blk73::ui::LampButton;
+using blk73::ui::StripKnob;
+
+static MouseEvent mouseAt(Component& c, Point<float> pos, Point<float> down, ModifierKeys mods = {}) {
+    return MouseEvent(Desktop::getInstance().getMainMouseSource(), pos, mods, MouseInputSource::defaultPressure,
+                      0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), down, Time::getCurrentTime(), 1, false);
+}
+
+static void drag(Component& c, Point<float> from, Point<float> to) {
+    c.mouseDown(mouseAt(c, from, from, ModifierKeys::leftButtonModifier));
+    c.mouseDrag(mouseAt(c, to, from, ModifierKeys::leftButtonModifier));
+    c.mouseUp(mouseAt(c, to, from));
+}
+
+static float plain(Blk73Processor& p, const char* id) {
+    auto* prm = p.apvts.getParameter(id);
+    return prm->convertFrom0to1(prm->getValue());
+}
+
+static void assets_present_and_sized() {
+    const auto square = [](const char* name, int frames, int px) {
+        const auto img = assets::load(name);
+        EXPECT(img.isValid());
+        EXPECT(img.getWidth() == px && img.getHeight() == px * frames);
+    };
+    square(assets::gainRed.resource, assets::gainRed.frames, 240);
+    square(assets::ring5.resource, assets::ring5.frames, 240);
+    square(assets::ring7.resource, assets::ring7.frames, 240);
+    square(assets::cap.resource, assets::cap.frames, 140);
+    square(assets::trim.resource, assets::trim.frames, 120);
+    const auto lamp = assets::load(assets::lamp);
+    EXPECT(lamp.getWidth() == 96 && lamp.getHeight() == 128);
+    const auto plate = assets::load(assets::plate);
+    EXPECT(plate.getWidth() == 2 * Blk73Editor::kBaseW && plate.getHeight() == 2 * Blk73Editor::kBaseH);
+}
+
+static void strip_frame_mapping() {
+    using blk73::ui::frameForValue;
+    EXPECT(frameForValue(0.0f, 11, 11) == 0);
+    EXPECT(frameForValue(1.0f, 11, 11) == 10);
+    EXPECT(frameForValue(0.5f, 11, 11) == 5);
+    EXPECT(frameForValue(0.5f, 129, 0) == 64);
+    EXPECT(frameForValue(1.0f, 129, 3) == 128 && frameForValue(0.5f, 129, 3) == 64);
+    // Every HPF position shows its own exact frame, never one in between.
+    Blk73Processor p;
+    StripKnob k(*p.apvts.getParameter(blk73::ids::hpf), assets::ring5);
+    for (int i = 0; i < 5; ++i) {
+        setParam(p, blk73::ids::hpf, (float) i);
+        EXPECT(k.frameIndex() == i);
+    }
+}
+
+static void strip_follows_automation() {
+    Blk73Processor p;
+    StripKnob k(*p.apvts.getParameter(blk73::ids::gain), assets::gainRed);
+    setParam(p, blk73::ids::gain, 9.0f); // host automation while the editor is open
+    EXPECT(k.frameIndex() == 9);
+}
+
+static void stepped_drag_snaps() {
+    Blk73Processor p;
+    StripKnob k(*p.apvts.getParameter(blk73::ids::hpf), assets::ring5);
+    k.setBounds(0, 0, 120, 120);
+    const float perStep = k.control.pixelsForFullRange / 4.0f;
+    drag(k, { 60, 60 }, { 60.0f + perStep / 3.0f, 60 });
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::hpf), 0.0f));
+    drag(k, { 60, 60 }, { 60.0f + perStep * 2.0f / 3.0f, 60 });
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::hpf), 1.0f));
+    // Continuous control: shift-drag moves far less than a plain drag.
+    StripKnob out(*p.apvts.getParameter(blk73::ids::output), assets::trim);
+    out.setBounds(0, 0, 64, 64);
+    out.mouseDown(mouseAt(out, { 32, 32 }, { 32, 32 }, ModifierKeys::leftButtonModifier));
+    out.mouseDrag(mouseAt(out, { 32, 12 }, { 32, 32 }, ModifierKeys(ModifierKeys::leftButtonModifier | ModifierKeys::shiftModifier)));
+    out.mouseUp(mouseAt(out, { 32, 12 }, { 32, 32 }));
+    const float fine = plain(p, blk73::ids::output);
+    EXPECT(fine > 0.0f && fine < 0.5f);
+}
+
+static void concentric_hit_test() {
+    Blk73Processor p;
+    auto& ap = p.apvts;
+    ConcentricKnob k(*ap.getParameter(blk73::ids::midFreq), assets::ring7, *ap.getParameter(blk73::ids::midGain), assets::cap);
+    k.setBounds(0, 0, 120, 120);
+    EXPECT(k.partAt({ 60, 60 }) == ConcentricKnob::Part::inner);
+    EXPECT(k.partAt({ 60.0f + 0.4f * 120.0f, 60 }) == ConcentricKnob::Part::outer);
+    EXPECT(k.partAt({ 2, 2 }) == ConcentricKnob::Part::none);
+}
+
+static void concentric_drag_routes() {
+    Blk73Processor p;
+    auto& ap = p.apvts;
+    ConcentricKnob k(*ap.getParameter(blk73::ids::midFreq), assets::ring7, *ap.getParameter(blk73::ids::midGain), assets::cap);
+    k.setBounds(0, 0, 120, 120);
+    drag(k, { 60, 60 }, { 60, 20 });                    // on the cap, upwards
+    EXPECT(plain(p, blk73::ids::midGain) > 1.0f);
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::midFreq), 0.0f));
+    setParam(p, blk73::ids::midGain, 0.0f);
+    drag(k, { 60, 12 }, { 60, -80 });                   // on the ring
+    EXPECT(plain(p, blk73::ids::midFreq) >= 1.0f);
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::midGain), 0.0f));
+}
+
+static void concentric_drag_is_captured() {
+    Blk73Processor p;
+    auto& ap = p.apvts;
+    ConcentricKnob k(*ap.getParameter(blk73::ids::lowFreq), assets::ring5, *ap.getParameter(blk73::ids::lowGain), assets::cap);
+    k.setBounds(0, 0, 120, 120);
+    drag(k, { 60, 60 }, { 60, 10 }); // starts on the cap, ends over the ring
+    EXPECT(plain(p, blk73::ids::lowGain) > 1.0f);
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::lowFreq), 0.0f));
+}
+
+static void lamp_toggles_param() {
+    Blk73Processor p;
+    LampButton eq(*p.apvts.getParameter(blk73::ids::eqIn), "EQ IN");
+    LampButton mic(*p.apvts.getParameter(blk73::ids::input), "MIC");
+    for (auto* b : { &eq, &mic }) b->setBounds(0, 0, 64, 52);
+    EXPECT(eq.isOn() && !mic.isOn());
+    for (auto* b : { &eq, &mic }) {
+        b->mouseDown(mouseAt(*b, { 30, 20 }, { 30, 20 }, ModifierKeys::leftButtonModifier));
+        b->mouseUp(mouseAt(*b, { 30, 20 }, { 30, 20 }));
+    }
+    EXPECT(!eq.isOn() && mic.isOn());
+    EXPECT(approximatelyEqual(plain(p, blk73::ids::input), 1.0f)); // Mic
+}
+
+static void collectParams(Component& c, std::set<String>& ids) {
+    const auto add = [&](const RangedAudioParameter& prm) { ids.insert(prm.getParameterID()); };
+    if (auto* k = dynamic_cast<StripKnob*>(&c)) add(k->control.param);
+    if (auto* k = dynamic_cast<ConcentricKnob*>(&c)) { add(k->outer.param); add(k->inner.param); }
+    if (auto* k = dynamic_cast<LampButton*>(&c)) add(k->control.param);
+    for (auto* child : c.getChildren()) collectParams(*child, ids);
+}
+
+static void every_parameter_has_a_control() {
+    Blk73Processor p;
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    auto& e = dynamic_cast<Blk73Editor&>(*ed);
+    std::set<String> all, inDrawer;
+    collectParams(e, all);
+    collectParams(e.drawer, inDrawer);
+    for (auto* prm : p.getParameters())
+        EXPECT(all.count(dynamic_cast<RangedAudioParameter*>(prm)->getParameterID()) == 1);
+    EXPECT((inDrawer == std::set<String> { blk73::ids::mix, blk73::ids::autoGain, blk73::ids::quality }));
+}
+
+static void drawer_closed_by_default() {
+    Blk73Processor p;
+    std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+    auto& e = dynamic_cast<Blk73Editor&>(*ed);
+    EXPECT(!e.drawer.isOpen());
+    EXPECT(e.drawer.getY() == Blk73Editor::kBaseH - blk73::ui::Drawer::handleH);
+    e.drawer.setOpen(true, false);
+    EXPECT(e.drawer.isOpen() && e.drawer.getBottom() == Blk73Editor::kBaseH);
+}
+
+static void drawer_state_not_saved() {
+    Blk73Processor p;
+    configure(p);
+    MemoryBlock before, after;
+    p.getStateInformation(before);
+    {
+        std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+        dynamic_cast<Blk73Editor&>(*ed).drawer.setOpen(true, false);
+    }
+    p.getStateInformation(after);
+    EXPECT(before == after);
 }
 
 static void report_cpu() {
@@ -289,6 +466,17 @@ int main() {
         { "layouts", layouts },
         { "state_round_trip", state_round_trip },
         { "editor_renders_and_resizes", editor_renders_and_resizes },
+        { "assets_present_and_sized", assets_present_and_sized },
+        { "strip_frame_mapping", strip_frame_mapping },
+        { "strip_follows_automation", strip_follows_automation },
+        { "stepped_drag_snaps", stepped_drag_snaps },
+        { "concentric_hit_test", concentric_hit_test },
+        { "concentric_drag_routes", concentric_drag_routes },
+        { "concentric_drag_is_captured", concentric_drag_is_captured },
+        { "lamp_toggles_param", lamp_toggles_param },
+        { "every_parameter_has_a_control", every_parameter_has_a_control },
+        { "drawer_closed_by_default", drawer_closed_by_default },
+        { "drawer_state_not_saved", drawer_state_not_saved },
         { "tail_length_covers_ringing", tail_length_covers_ringing },
         { "report_cpu", report_cpu },
     };
