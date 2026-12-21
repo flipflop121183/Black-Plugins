@@ -5,10 +5,10 @@ This repository holds the Black Plugins products and the storefront that sells t
 - [BLK-73 plugin](#blk-73--class-a-preamp-and-inductor-eq)
 - [Storefront](#storefront)
 
-## BLK-73 — Class-A preamp and inductor EQ
+## BLK-73 — Class-A preamp, inductor EQ and bus compressor
 
 A channel strip modelled on the classic British Class-A console module: a transformer-coupled
-mic/line preamp followed by a stepped inductor EQ. Built as a circuit-informed model, not a
+mic/line preamp followed by a stepped inductor EQ, with a stereo bus compressor after it. Built as a circuit-informed model, not a
 curve-matched EQ with a waveshaper bolted on.
 
 ![BLK-73 editor](docs/blk73-editor.png)
@@ -23,12 +23,29 @@ curve-matched EQ with a waveshaper bolted on.
 | Mid bell | Broad inductor bell, Q tightens with gain: Off / 360 / 700 / 1.6k / 3.2k / 4.8k / 7.2k Hz, ±18 dB |
 | High shelf | 12 kHz, ±16 dB |
 | Output | Class-A output stage + output transformer |
+| Compressor | Stereo-linked feed-forward bus compressor after the channel: threshold −30…+10 dBu, ratio 1.5 / 2 / 3 / 4 / 6 : 1 with a 6 dB soft knee, attack 2 ms (FAST) or 20 ms, recovery 0.1 / 0.4 / 0.8 / 1.5 s or AUTO (program-dependent: short peaks recover fast, sustained compression slowly), makeup 0…+20 dB. Off by default, so older sessions sound the same |
 
 Everything non-linear runs at 2x / 4x / 8x oversampling (Quality). Latency is reported to the
 host and the Mix control is latency-aligned. Calibration: −18 dBFS = 0 dBu.
 
 **Extras the hardware lacks:** Auto Gain (audition drive at equal loudness), Mix (parallel
 saturation), Phase, Output trim, resizable 75–200 % UI.
+
+### Interface
+A photoreal rack module operated like the hardware: knobs, lamps and the faceplate are 3D
+renders (Blender Cycles, script in `blk73/assets/render/`), not drawings.
+- **Concentric EQ knobs:** the outer ring selects frequency, the inner cap sets boost/cut.
+  The part under the pointer is highlighted; a drag stays on the part you grabbed.
+- **Stepped switches click between detents** (Gain, frequency rings); continuous controls
+  take Shift-drag for fine adjustment, the mouse wheel, and double-click to reset.
+- **Lamp buttons** for Mic, Phase, EQ In, Comp In and Fast; hover or drag shows a value read-out.
+- **Compressor screen** above the compressor controls: the transfer curve with the live input
+  level riding it (drag sideways to set threshold, up/down to step the ratio, double-click to
+  reset), 4 s of gain-reduction history, IN / GR / OUT meters with peak hold (click to clear),
+  a large GR read-out and a status line. It only polls while it is on screen and repaints only
+  when something changes.
+- **Compressor controls:** Ratio ring around a Threshold cap, Recovery ring around a Makeup cap.
+- **EXTRAS drawer** (closed by default) holds Mix, Auto Gain, Quality and the EQ curve.
 
 ### CPU (stereo instance, 44.1 kHz, Xeon 2.3 GHz)
 | Quality | % of one core |

@@ -19,7 +19,20 @@ juce_add_plugin(BLK73
 target_sources(BLK73 PRIVATE
     PluginProcessor.cpp
     PluginEditor.cpp
-    LookAndFeel.cpp)
+    ui/Controls.cpp)
+
+# Rendered hardware assets (blk73/assets/render/render_assets.py), embedded in the binary.
+juce_add_binary_data(BLK73Assets
+    HEADER_NAME BLK73Assets.h
+    NAMESPACE BLK73Assets
+    SOURCES
+        ../assets/gain_red.png
+        ../assets/ring_5.png
+        ../assets/ring_7.png
+        ../assets/cap.png
+        ../assets/trim.png
+        ../assets/lamp.png
+        ../assets/plate.png)
 
 target_compile_definitions(BLK73 PUBLIC
     JUCE_WEB_BROWSER=0
@@ -30,6 +43,7 @@ target_compile_definitions(BLK73 PUBLIC
 target_link_libraries(BLK73
     PRIVATE
         blk73_dsp
+        BLK73Assets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
@@ -41,7 +55,7 @@ target_link_libraries(BLK73
 add_executable(blk73_plugin_tests tests/ProcessorTests.cpp)
 # JUCE is compiled once, inside the BLK73 shared-code library; the test only borrows its
 # include paths and definitions (linking the juce modules again would duplicate them).
-target_link_libraries(blk73_plugin_tests PRIVATE BLK73 blk73_dsp juce::juce_recommended_config_flags)
+target_link_libraries(blk73_plugin_tests PRIVATE BLK73 BLK73Assets blk73_dsp juce::juce_recommended_config_flags)
 target_include_directories(blk73_plugin_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
     $<TARGET_PROPERTY:BLK73,INCLUDE_DIRECTORIES>)
 target_compile_definitions(blk73_plugin_tests PRIVATE $<TARGET_PROPERTY:BLK73,COMPILE_DEFINITIONS>)

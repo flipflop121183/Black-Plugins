@@ -12,8 +12,11 @@ Blk73Processor::Blk73Processor()
     const char* names[] = { blk73::ids::gain, blk73::ids::input, blk73::ids::hpf, blk73::ids::lowFreq,
                             blk73::ids::lowGain, blk73::ids::midFreq, blk73::ids::midGain, blk73::ids::highGain,
                             blk73::ids::eqIn, blk73::ids::phase, blk73::ids::output, blk73::ids::mix,
-                            blk73::ids::autoGain, blk73::ids::quality };
-    for (int i = 0; i < 14; ++i) {
+                            blk73::ids::autoGain, blk73::ids::quality, blk73::ids::compIn,
+                            blk73::ids::compThresh, blk73::ids::compRatio, blk73::ids::compFast,
+                            blk73::ids::compRec, blk73::ids::compMakeup };
+    static_assert(std::size(names) == kNumParams);
+    for (int i = 0; i < kNumParams; ++i) {
         p[i] = apvts.getRawParameterValue(names[i]);
         jassert(p[i] != nullptr);
     }
@@ -40,6 +43,18 @@ blk73::ChannelParams Blk73Processor::readParams() const
     c.highDb = p[kHigh]->load();
     c.eqIn = p[kEqIn]->load() > 0.5f;
     c.autoGain = p[kAuto]->load() > 0.5f;
+    return c;
+}
+
+blk73::CompParams Blk73Processor::readCompParams() const
+{
+    blk73::CompParams c;
+    c.in = p[kCompIn]->load() > 0.5f;
+    c.threshDb = p[kCompThr]->load();
+    c.ratioIdx = (int) p[kCompRatio]->load();
+    c.fast = p[kCompFast]->load() > 0.5f;
+    c.recIdx = (int) p[kCompRec]->load();
+    c.makeupDb = p[kCompMakeup]->load();
     return c;
 }
 
@@ -88,6 +103,9 @@ void Blk73Processor::activateQuality(int q)
         c.setParams(params);
         c.snapParams();
     }
+    comp.prepare(rate);
+    comp.setParams(readCompParams());
+    comp.snapParams();
     setLatencySamples((int) std::lround(os.getLatencyInSamples()));
 }
 
@@ -115,6 +133,8 @@ void Blk73Processor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
     const auto params = readParams();
     for (auto& c : channels)
         c.setParams(params);
+    comp.setParams(readCompParams());
+    float inPk = -120.0f, outPk = -120.0f, grPk = 0.0f;
 
     wetMix.setTargetValue(p[kMix]->load() / 100.0f);
     outGain.setTargetValue(Decibels::decibelsToGain(p[kOut]->load()));
@@ -135,6 +155,10 @@ void Blk73Processor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
         auto up = oversamplers[(size_t) activeQuality]->processSamplesUp(block);
         for (int ch = 0; ch < numCh; ++ch)
             channels[(size_t) ch].process(up.getChannelPointer((size_t) ch), (int) up.getNumSamples());
+        comp.process(up.getChannelPointer(0), numCh > 1 ? up.getChannelPointer(1) : nullptr, (int) up.getNumSamples());
+        inPk = jmax(inPk, comp.lastInPeakDb());
+        outPk = jmax(outPk, comp.lastOutPeakDb());
+        grPk = jmax(grPk, comp.lastGrDb());
         oversamplers[(size_t) activeQuality]->processSamplesDown(block);
 
         for (int i = 0; i < len; ++i) {
@@ -150,6 +174,36 @@ void Blk73Processor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
 
     for (int ch = numCh; ch < buffer.getNumChannels(); ++ch)
         buffer.clear(ch, 0, n);
+
+    publishMeters(inPk, outPk, grPk);
+}
+
+namespace {
+// Lock-free running maximum: the audio thread never waits on the editor.
+void foldMax(std::atomic<float>& a, float v)
+{
+    float cur = a.load(std::memory_order_relaxed);
+    while (v > cur && !a.compare_exchange_weak(cur, v, std::memory_order_relaxed)) {}
+}
+} // namespace
+
+void Blk73Processor::publishMeters(float inDb, float outDb, float grDb)
+{
+    foldMax(meterInDb, inDb);
+    foldMax(meterOutDb, outDb);
+    foldMax(meterGrDb, grDb);
+    meterBlocks.fetch_add(1, std::memory_order_release);
+}
+
+std::optional<Blk73Processor::MeterReading> Blk73Processor::takeMeters()
+{
+    const auto blocks = meterBlocks.load(std::memory_order_acquire);
+    if (blocks == meterBlocksTaken) return std::nullopt;
+    meterBlocksTaken = blocks;
+    // Take and reset in one step each, so a peak published meanwhile is kept for the next take.
+    return MeterReading { meterInDb.exchange(-120.0f, std::memory_order_relaxed),
+                          meterOutDb.exchange(-120.0f, std::memory_order_relaxed),
+                          meterGrDb.exchange(0.0f, std::memory_order_relaxed) };
 }
 
 blk73::Eq Blk73Processor::currentEq(double sampleRate) const
