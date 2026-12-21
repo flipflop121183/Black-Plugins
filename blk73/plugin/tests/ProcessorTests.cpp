@@ -15,6 +15,11 @@ static void setParam(Blk73Processor& p, const char* id, float plainValue) {
     prm->setValueNotifyingHost(prm->convertTo0to1(plainValue));
 }
 
+static float plainValue(Blk73Processor& p, const char* id) {
+    auto* prm = p.apvts.getParameter(id);
+    return prm->convertFrom0to1(prm->getValue());
+}
+
 static AudioBuffer<float> noise(int ch, int n, unsigned seed) {
     AudioBuffer<float> b(ch, n);
     std::mt19937 rng(seed);
@@ -212,6 +217,56 @@ static void state_round_trip() {
         auto* other = b.getParameters()[prm->getParameterIndex()];
         EXPECT(std::abs(prm->getValue() - other->getValue()) < 1e-6f);
     }
+}
+
+static double rmsDb(const AudioBuffer<float>& b, int from) {
+    double acc = 0;
+    for (int i = from; i < b.getNumSamples(); ++i) acc += (double) b.getSample(0, i) * b.getSample(0, i);
+    return 10.0 * std::log10(acc / (b.getNumSamples() - from) + 1e-30);
+}
+
+static void comp_compresses_and_meters() {
+    Blk73Processor p;
+    configure(p);
+    setParam(p, blk73::ids::mix, 100.0f);
+    setParam(p, blk73::ids::compThresh, -20.0f);
+    setParam(p, blk73::ids::compRatio, 4.0f);   // 6:1
+    p.prepareToPlay(44100.0, 512);
+    const auto in = noise(2, 44100, 3);
+    const auto dry = render(p, in, { 512 });
+    EXPECT(p.meterGrDb.load() < 0.01f);          // off: no reduction reported
+    setParam(p, blk73::ids::compIn, 1.0f);
+    const auto wet = render(p, in, { 512 });
+    std::printf("  comp in: %.1f dB quieter, meter GR %.1f dB, in %.1f dBFS, out %.1f dBFS\n",
+                rmsDb(dry, 22050) - rmsDb(wet, 22050), (double) p.meterGrDb.load(),
+                (double) p.meterInDb.load(), (double) p.meterOutDb.load());
+    EXPECT(rmsDb(dry, 22050) - rmsDb(wet, 22050) > 6.0);
+    EXPECT(p.meterGrDb.load() > 6.0f);
+    EXPECT(p.meterOutDb.load() < p.meterInDb.load());
+}
+
+static void old_sessions_load_with_comp_off() {
+    // A session saved before the compressor existed has no comp parameters: they must come up
+    // at their defaults (Comp In off), whatever the instance was set to before.
+    Blk73Processor p;
+    configure(p);
+    MemoryBlock state;
+    p.getStateInformation(state);
+    auto xml = AudioProcessor::getXmlFromBinary(state.getData(), (int) state.getSize());
+    for (auto* child = xml->getFirstChildElement(); child != nullptr;) {
+        auto* next = child->getNextElement();
+        if (child->getStringAttribute("id").startsWith("comp")) xml->removeChildElement(child, true);
+        child = next;
+    }
+    MemoryBlock old;
+    AudioProcessor::copyXmlToBinary(*xml, old);
+    Blk73Processor q;
+    setParam(q, blk73::ids::compIn, 1.0f);
+    setParam(q, blk73::ids::compThresh, -25.0f);
+    q.setStateInformation(old.getData(), (int) old.getSize());
+    EXPECT(plainValue(q, blk73::ids::compIn) < 0.5f);
+    EXPECT(std::abs(plainValue(q, blk73::ids::compThresh)) < 1e-3f);
+    EXPECT(std::abs(plainValue(q, blk73::ids::gain) - 8.0f) < 1e-3f); // the rest still loads
 }
 
 static void editor_renders_and_resizes() {
@@ -537,6 +592,8 @@ int main() {
         { "all_sample_rates_run", all_sample_rates_run },
         { "layouts", layouts },
         { "state_round_trip", state_round_trip },
+        { "comp_compresses_and_meters", comp_compresses_and_meters },
+        { "old_sessions_load_with_comp_off", old_sessions_load_with_comp_off },
         { "editor_renders_and_resizes", editor_renders_and_resizes },
         { "assets_present_and_sized", assets_present_and_sized },
         { "strip_frame_mapping", strip_frame_mapping },
