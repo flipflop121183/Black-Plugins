@@ -12,7 +12,8 @@ above it that shows and edits what the compressor is doing.
 
 ## Goals
 
-- Compressor after the EQ (preamp → EQ → **compressor** → output stage), stereo-linked.
+- Compressor after the channel (preamp → EQ → output stage → **compressor**), stereo-linked, like a
+  bus compressor patched after the module.
 - Hardware-style controls on the panel, operated like the rest of BLK-73:
   - concentric **Ratio** ring (1.5, 2, 3, 4, 6 : 1) around a **Threshold** cap (−30 … +10 dBu);
   - concentric **Recovery** ring (100 ms, 400 ms, 800 ms, 1.5 s, AUTO) around a **Makeup** cap (0 … +20 dB);
@@ -51,10 +52,11 @@ above it that shows and edits what the compressor is doing.
 ## Decided
 
 - DSP: `blk73/dsp/Compressor.h`, header-only, unit-tested, runs at the oversampled rate
-  on the stereo pair after both channels' EQ. Detector: max(|L|,|R|) smoothed (1 ms),
+  on the stereo pair after both channels. Detector: max(|L|,|R|) smoothed (1 ms),
   dB gain computer with 6 dB soft knee, attack/release smoothing of gain reduction in dB.
-  AUTO recovery = fast (100 ms) follower plus a slow (1.5 s) follower; reduction is the
-  larger of the two, so short peaks recover fast and sustained compression recovers slowly.
+  AUTO recovery: the release time grows from 100 ms toward 1.5 s the longer the input has
+  been asking for more than 1 dB of reduction (3 s to build, 1.5 s to drain), so short
+  peaks recover fast and sustained compression recovers slowly.
 - Parameters (new IDs): `compIn` (bool, off), `compThresh` (−30…+10 dBu, 0), `compRatio`
   (choice 1.5/2/3/4/6, default 2:1), `compFast` (bool, off), `compRec` (choice
   0.1/0.4/0.8/1.5 s/Auto, default 0.4 s), `compMakeup` (0…+20 dB, 0).
