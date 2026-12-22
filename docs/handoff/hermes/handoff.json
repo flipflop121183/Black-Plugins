@@ -33,7 +33,7 @@
     "pluginval": "strictness 10 SUCCESS on Linux, macOS, Windows"
   },
   "commercial": {
-    "listed_on_storefront": false,
+    "listed_on_storefront": "in PR #6 at $49 (not on main yet)",
     "checkout_enabled": false,
     "stripe_links": "test mode only",
     "verified_revenue_usd": 0
@@ -48,7 +48,7 @@
     {
       "id": "H-02",
       "task": "List BLK-73 on the storefront",
-      "status": "READY",
+      "status": "IN PR #6 ($49, owner-set)",
       "effort": "S"
     },
     {
@@ -101,7 +101,7 @@
     }
   ],
   "owner_decisions_needed": [
-    "BLK-73 price",
+    "Bundle price now that it holds four plugins ($119 kept; $149 keeps the old ~33% discount)",
     "Live Stripe payment link",
     "Signing certificates (Apple Developer ID, Windows Authenticode)",
     "Licensing approach",

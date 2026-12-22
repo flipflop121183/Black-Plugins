@@ -2,7 +2,7 @@
 // products, prices, checkout links, product images and contact details.
 
 export type Product = {
-  id: "bass" | "zeus" | "key";
+  id: "bass" | "zeus" | "key" | "blk73";
   name: string;
   kind: string;
   badge: string;
@@ -51,6 +51,20 @@ export const products: Product[] = [
     price: 29,
     checkoutUrl: "https://buy.stripe.com/test_8x24gz7jM0osgize848Vi02",
   },
+  {
+    id: "blk73",
+    name: "BLK-73",
+    kind: "Channel strip",
+    badge: "New",
+    blurb:
+      "A transformer-coupled Class-A preamp, three-band inductor EQ and stereo bus compressor, modelled at circuit level.",
+    features: ["Class-A preamp + transformer drive", "3-band EQ + 18 dB/oct high-pass", "Compressor with interactive screen"],
+    price: 49,
+    // PLACEHOLDER: no Stripe Payment Link exists for BLK-73 yet. canCheckout("")
+    // is false, so the page shows "Compare pricing" until a real link goes here.
+    checkoutUrl: "",
+    image: "/products/blk73.webp",
+  },
 ];
 
 export const bundle = {
@@ -97,6 +111,11 @@ export const faqs = [
   { q: "Will trials and licenses be available?", a: "Trial availability, activation limits and license terms will be confirmed with the release." },
   { q: "How do I get support or request a refund?", a: "Verified contact details and purchase terms will be published before checkout opens." },
 ];
+
+/** "three", "four", ... for copy that counts the catalog; digits past twelve. */
+export function countWord(n: number): string {
+  return ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"][n] ?? String(n);
+}
 
 export function canCheckout(url: string): boolean {
   if (!site.checkoutEnabled) return false;

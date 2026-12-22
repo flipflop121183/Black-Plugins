@@ -65,7 +65,7 @@
 | PR #6 head `bea35e6` | 8/8 checks green | GitHub checks API, 2026-12-21 06:04 UTC |
 
 ## Commercial state
-- **Storefront:** lists 808 BASS ($49), ZEUS ($99) and KEY DETECT ($29), plus a $119 bundle. **BLK-73 is not listed.**
+- **Storefront:** `main` lists 808 BASS ($49), ZEUS ($99) and KEY DETECT ($29), plus a $119 bundle. PR #6 adds **BLK-73 at $49** (owner-set) and makes the bundle cover all four plugins, still at $119. BLK-73 has no Stripe link yet.
 - **Checkout:** `checkoutEnabled: false`, and every Stripe link is a `test_` link.
 - **Support:** the support email is empty.
 - **Revenue:** verified revenue from BLK-73 is **$0**.

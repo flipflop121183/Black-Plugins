@@ -6,7 +6,7 @@ Effort is an estimate (S ≤ ½ day, M ≤ 2 days, L > 2 days). Nothing here is 
 | ID | Task | Why it pays | Effort | Status |
 |---|---|---|---|---|
 | H-01 | Get PR #6 merged | Ships two visible fixes already built and green | S | OWNER |
-| H-02 | List BLK-73 on the storefront | Product can't sell while it's invisible | S | READY |
+| H-02 | List BLK-73 on the storefront | Product can't sell while it's invisible | S | IN PR #6 at $49 (owner-set); live Stripe link still OWNER |
 | H-03 | Signed + notarised macOS build, signed Windows build | Unsigned plugins are blocked by macOS Gatekeeper and flagged by Windows SmartScreen | M | OWNER |
 | H-04 | Installers (macOS .pkg, Windows .exe/.msi) | Customers need a one-click install into the standard VST3 folder | M | READY after H-03 |
 | H-05 | Licensing / activation | No copy protection or entitlement check exists | L | OWNER |

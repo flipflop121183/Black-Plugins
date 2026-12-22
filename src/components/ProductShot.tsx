@@ -5,8 +5,8 @@ import type { Product } from "@/lib/site";
 export function ProductShot({ src, label, hero = false, product }: { src?: string; label: string; hero?: boolean; product: Product["id"] }) {
   const cls = hero ? "shot shot-hero" : "shot";
   if (src) return <div className={cls}><img src={src} alt={label} loading={hero ? "eager" : "lazy"} /></div>;
-  const name = { bass: "808 BASS", zeus: "ZEUS", key: "KEY DETECT" }[product];
-  const detail = { bass: "SUB / DRIVE / GLIDE", zeus: "OSCILLATE / MODULATE / SHAPE", key: "LISTEN / ANALYZE / IDENTIFY" }[product];
+  const name = { bass: "808 BASS", zeus: "ZEUS", key: "KEY DETECT", blk73: "BLK-73" }[product];
+  const detail = { bass: "SUB / DRIVE / GLIDE", zeus: "OSCILLATE / MODULATE / SHAPE", key: "LISTEN / ANALYZE / IDENTIFY", blk73: "DRIVE / EQUALISE / COMPRESS" }[product];
   return (
     <div className={`${cls} artwork artwork-${product}`} role="img" aria-label={`${name} abstract product artwork, not a plugin screenshot`}>
       <div className="art-grid" aria-hidden="true" />

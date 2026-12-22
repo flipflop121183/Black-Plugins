@@ -1,10 +1,12 @@
 import { Logo } from "@/components/Logo";
 import { OrderBuilder } from "@/components/OrderBuilder";
 import { ProductShot } from "@/components/ProductShot";
-import { bundle, canCheckout, faqs, products, site } from "@/lib/site";
+import { bundle, canCheckout, countWord, faqs, products, site } from "@/lib/site";
 
 const fullPrice = products.reduce((t, p) => t + p.price, 0);
 const saving = Math.round(((fullPrice - bundle.price) / fullPrice) * 100);
+const count = countWord(products.length);
+const Count = count[0].toUpperCase() + count.slice(1);
 
 // Structured data so search results can show each plugin with its price.
 const jsonLd = {
@@ -50,7 +52,7 @@ export default function Home() {
               Make every frequency <em>count.</em>
             </h1>
             <p className="lede">
-              Shape the low end. Build your signature sound. Find the key. Three focused tools for the modern producer.
+              Shape the low end. Build your signature sound. Find the key. Finish the mix. {Count} focused tools for the modern producer.
             </p>
             <div className="actions">
               <a className="btn btn-gold" href={canCheckout(bundle.checkoutUrl) ? bundle.checkoutUrl : "#bundle"}>
@@ -82,7 +84,7 @@ export default function Home() {
         <section id="plugins" className="wrap products">
           <div className="head">
             <p className="eyebrow">The collection</p>
-            <h2>Three ways to sound expensive</h2>
+            <h2>{Count} ways to sound expensive</h2>
           </div>
           {products.map((p, i) => (
             <article key={p.id} id={p.id} className="product">
@@ -122,11 +124,12 @@ export default function Home() {
             <div className="card"><p className="eyebrow">01 / Low end</p><h3>808 BASS</h3><p>Build basslines with punch and controlled glide.</p><a href="#bass">Explore bass →</a></div>
             <div className="card"><p className="eyebrow">02 / Sound design</p><h3>ZEUS</h3><p>Explore leads, pads and expressive textures.</p><a href="#zeus">Explore synth →</a></div>
             <div className="card"><p className="eyebrow">03 / Analysis</p><h3>KEY DETECT</h3><p>Find the tonal center of your samples and loops.</p><a href="#key">Explore analysis →</a></div>
+            <div className="card"><p className="eyebrow">04 / Mixing</p><h3>BLK-73</h3><p>Drive, equalise and glue tracks and buses on one channel strip.</p><a href="#blk73">Explore channel strip →</a></div>
           </div>
           <div className="comparison">
             <table><caption>Find your fit · catalog pricing in USD</caption><thead><tr><th scope="col">Plugin</th><th scope="col">Workflow</th><th scope="col">Price</th></tr></thead><tbody>
               {products.map(p => <tr key={p.id}><th scope="row"><a href={`#${p.id}`}>{p.name}</a></th><td>{p.kind}</td><td>${p.price}</td></tr>)}
-              <tr className="comparison-bundle"><th scope="row"><a href="#bundle">Complete Collection</a></th><td>All three tools</td><td>${bundle.price}</td></tr>
+              <tr className="comparison-bundle"><th scope="row"><a href="#bundle">Complete Collection</a></th><td>All {count} tools</td><td>${bundle.price}</td></tr>
             </tbody></table>
           </div>
         </section>
