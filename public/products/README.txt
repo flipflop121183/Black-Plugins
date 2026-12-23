@@ -1,3 +1,1 @@
-Put real product screenshots here (for example zeus.png), then set the matching
-`image` path in src/lib/site.ts, e.g. image: "/products/zeus.png".
-Recommended: 1600x1000 px (16:10); hero image 1600x1200 px (4:3).
+Panel previews for HADES, HADES SEQ, KEEL 808 and MORPHEUS are web encodes from the corresponding build artwork. BLK-73 comes from docs/blk73-editor.png. ZEUS views are full-frame web encodes of the Olympus editor captures from PR #32. bass.svg and key.svg are original cover designs, not interface screenshots.
