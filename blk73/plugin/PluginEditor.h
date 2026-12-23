@@ -42,6 +42,7 @@ public:
     bool isPolling() const { return isTimerRunning(); }
     float shownGrDb() const { return gr.level; }
     float shownInDbu() const { return in.level; }
+    float outputDbu(float inDbu) const; // the transfer function as drawn
 
     static constexpr float kLoDbu = -40.0f, kHiDbu = 20.0f; // transfer-curve and meter span
     static constexpr int kHistory = 120;                     // 4 s at 30 Hz

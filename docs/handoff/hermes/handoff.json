@@ -1,0 +1,118 @@
+{
+  "package": "blk73-hermes-handoff",
+  "as_of_utc": "2026-12-21T06:50:00Z",
+  "repo": "flipflop121183/Black-Plugins",
+  "main_head": "fd75c33",
+  "product": {
+    "name": "BLK-73",
+    "formats_built": [
+      "VST3",
+      "Standalone"
+    ],
+    "formats_missing": [
+      "AU",
+      "AAX",
+      "CLAP"
+    ],
+    "framework": "JUCE 8.0.4",
+    "bundle_id": "com.blackplugins.blk73"
+  },
+  "open_prs": [
+    {
+      "number": 6,
+      "draft": true,
+      "ci": "green (8/8)",
+      "branch": "claude/modest-goldberg-wfl94e",
+      "head": "bea35e6",
+      "needs": "owner merge"
+    }
+  ],
+  "verification_on_main": {
+    "dsp_tests": "pass",
+    "plugin_tests": "0 failed checks",
+    "pluginval": "strictness 10 SUCCESS on Linux, macOS, Windows"
+  },
+  "commercial": {
+    "listed_on_storefront": "preview on main (170fafa), no price or checkout",
+    "checkout_enabled": false,
+    "stripe_links": "test mode only",
+    "verified_revenue_usd": 0
+  },
+  "backlog": [
+    {
+      "id": "H-01",
+      "task": "Merge PR #6",
+      "status": "OWNER",
+      "effort": "S"
+    },
+    {
+      "id": "H-02",
+      "task": "List BLK-73 on the storefront",
+      "status": "OWNER",
+      "effort": "S"
+    },
+    {
+      "id": "H-03",
+      "task": "Code signing + notarisation",
+      "status": "OWNER",
+      "effort": "M"
+    },
+    {
+      "id": "H-04",
+      "task": "Installers",
+      "status": "READY after H-03",
+      "effort": "M"
+    },
+    {
+      "id": "H-05",
+      "task": "Licensing / activation",
+      "status": "OWNER",
+      "effort": "L"
+    },
+    {
+      "id": "H-06",
+      "task": "Factory presets",
+      "status": "READY",
+      "effort": "S"
+    },
+    {
+      "id": "H-07",
+      "task": "CPU with compressor on",
+      "status": "READY",
+      "effort": "S"
+    },
+    {
+      "id": "H-08",
+      "task": "AU format (AAX/CLAP later)",
+      "status": "OWNER for AAX",
+      "effort": "M"
+    },
+    {
+      "id": "H-09",
+      "task": "Shrink plate.png",
+      "status": "READY",
+      "effort": "S"
+    },
+    {
+      "id": "H-10",
+      "task": "Refresh editor screenshot after H-01",
+      "status": "READY after H-01",
+      "effort": "S"
+    }
+  ],
+  "owner_decisions_needed": [
+    "BLK-73 price and whether it joins the bundle",
+    "Live Stripe payment link",
+    "Signing certificates (Apple Developer ID, Windows Authenticode)",
+    "Licensing approach",
+    "Support email"
+  ],
+  "hard_rules": [
+    "Never merge or approve PRs",
+    "No 'Neve', '1073' or '2254' in name/UI/assets/metadata",
+    "Draft PRs only",
+    "No secrets in repo",
+    "Never weaken tests to pass CI",
+    "Tests + pluginval strictness 10 + 3-OS CI green before done"
+  ]
+}
