@@ -76,40 +76,38 @@ hardware that inspired this model.
 
 ## Storefront
 
-The storefront for blackplugins.io: a Next.js site exported as static files.
+The Black Plugins catalog is a Next.js static export. It has eight listings. The Studio Trio price comparison covers only 808 BASS, ZEUS and KEY DETECT. HADES, HADES SEQ, KEEL 808, MORPHEUS and BLK-73 are unpriced previews.
 
-### Run it
+### Local development and validation
+
+Use Node 24 with npm and the committed dependency lockfile.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-### Build for hosting
+Stop the development server before building. To run the browser suite with Python 3 and Chromium, use the following commands.
 
 ```bash
 npm run build
+python -m pip install playwright
+python -m playwright install chromium
+python tests/storefront.py
 ```
 
-The finished site is written to `out/`. Upload the contents of that folder to the
-site's `public_html`.
+The tests serve the production export on an ephemeral loopback port. Set CHROMIUM_PATH to use a system Chromium binary. Set AXE_JS to a local copy of axe.min.js for accessibility checks.
 
-### Things you will want to change
+### Catalog and media
 
-Everything editable is in `src/lib/site.ts`:
+- Edit the priced products, bundle, contact links and launch settings in `src/lib/site.ts`.
+- Edit preview listings, gallery tabs, categories and featured order in `src/lib/catalog.ts`. The named deep links are #hades, #hades-seq, #keel, #morpheus, #blk-73, #bass, #zeus and #key.
+- The panel images in `public/products/` use full-frame WebP encodes. The two SVG covers are labeled artwork. The ZEUS views are from PR #32.
+- `public/audio/` has three MP3 previews. KEEL 808 and HADES SEQ share an engine and a demo. The waveform bars in `src/lib/peaks.json` are drawn from each source recording. For replacements, compute 128 evenly spaced absolute peak levels across both channels, divide by the largest, raise to 0.8 and scale to 4–100.
+- The local Manrope web font has its license in `public/fonts/`. The build needs no remote font request.
 
-- **Product images** — put screenshots in `public/products/` and set each
-  product's `image` (and `site.heroImage`). Until a path is set the page shows a
-  labelled empty frame.
-- **Checkout links** — each product and the bundle has a Stripe Payment Link.
-  The current ones are Stripe **test** links; swap in live links before selling.
-- **Support email** — currently the placeholder `support@example.com`.
-- **Email signup** — set `newsletterAction` to your email provider's form
-  endpoint to show the "10% off" section. It stays hidden while empty.
-- **Prices, copy, FAQ** — plain text in the same file.
+### Release
 
-### Storefront preview safety
+The static site lives in `out/`. Serve its contents at the domain root using a static web host with directory indexes. Preview on staging, retain a recoverable backup of the previous site and preserve unrelated files before changing production.
 
-Checkout defaults to disabled in `src/lib/site.ts`. Do not enable until all live Stripe links, fulfillment, licensing, compatibility, support and purchase terms are verified. Test links are blocked even if checkout is enabled. The thank-you route is a return page, not payment verification. The generated product graphics are abstract artwork and must not be represented as screenshots. Replace them with verified interface captures when available.
-
-Manual acceptance: test every combination of the three product choices (8 states); confirm totals 0/49/99/29/119/78/119/119 as appropriate, compare bundle pricing, check keyboard operation at 390 and 1440 pixels, ensure no test checkout links are actionable and direct visits to /thank-you do not claim payment success.
+Checkout is disabled. The server omits unapproved checkout URLs from client props and structured data. Before enabling sales, verify live payment links, fulfillment, licensing, compatibility, support and purchase terms. Update the release copy at that time. The return page does not verify payment or issue licenses. Never put installers, license keys or private credentials in the export.

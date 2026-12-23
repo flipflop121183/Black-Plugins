@@ -1,23 +1,51 @@
-/* eslint-disable @next/next/no-img-element */
-import type { Product } from "@/lib/site";
+import type { Listing } from "@/lib/catalog";
+import { useState } from "react";
 
-/** Abstract product artwork is deliberately not presented as a real interface. */
-export function ProductShot({ src, label, hero = false, product }: { src?: string; label: string; hero?: boolean; product: Product["id"] }) {
-  const cls = hero ? "shot shot-hero" : "shot";
-  if (src) return <div className={cls}><img src={src} alt={label} loading={hero ? "eager" : "lazy"} /></div>;
-  const name = { bass: "808 BASS", zeus: "ZEUS", key: "KEY DETECT", blk73: "BLK-73" }[product];
-  const detail = { bass: "SUB / DRIVE / GLIDE", zeus: "OSCILLATE / MODULATE / SHAPE", key: "LISTEN / ANALYZE / IDENTIFY", blk73: "DRIVE / EQUALISE / COMPRESS" }[product];
+export function ProductShot({ item, hero = false }: { item: Listing; hero?: boolean }) {
   return (
-    <div className={`${cls} artwork artwork-${product}`} role="img" aria-label={`${name} abstract product artwork, not a plugin screenshot`}>
-      <div className="art-grid" aria-hidden="true" />
-      <div className="art-orbit" aria-hidden="true" />
-      <svg aria-hidden="true" className="art-signal" viewBox="0 0 400 160" fill="none">
-        {product === "bass" ? <path d="M0 80 Q25 4 50 80 T100 80 T150 80 T200 80 T250 80 T300 80 T350 80 T400 80" stroke="currentColor" strokeWidth="3" />
-          : product === "zeus" ? <path d="M0 106 L72 106 L130 20 L155 95 L209 60 L238 142 L291 54 L320 106 L400 106" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
-          : Array.from({length: 24}, (_,i) => <rect key={i} x={i*17} y={80-((i*31)%67+10)/2} width="8" height={(i*31)%67+10} rx="3" fill="currentColor" />)}
-      </svg>
-      <div className="art-brand" aria-hidden="true"><span>BLACK / SERIES</span><strong>{name}</strong><span>{detail}</span></div>
-      <span className="art-disclaimer">Concept artwork · not an interface screenshot</span>
+    <img
+      className="panel"
+      alt={item.name + (item.artwork ? " cover artwork" : " panel")}
+      src={item.image}
+      loading={hero ? "eager" : "lazy"}
+      fetchPriority={hero ? "high" : "auto"}
+    />
+  );
+}
+
+export function Gallery({ item }: { item: Listing }) {
+  const [index, setIndex] = useState(0);
+  const views = item.views ?? [[item.artwork ? "Cover artwork" : "Panel", item.image]];
+  const [label, src] = views[index];
+  return (
+    <div className="gallery">
+      <a href={src} target="_blank" rel="noopener noreferrer">
+        <img className="panel" src={src} alt={`${item.name} • ${label}`} />
+        <span>
+          {item.artwork ? "Cover artwork" : "Full size"}{" "}
+          <svg
+            className="external"
+            width="14"
+            height="14"
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            fill="none"
+          >
+            <path d="M4 16 16 4M4 4h12v12" />
+          </svg>
+        </span>
+      </a>
+      {views.length > 1 && (
+        <div className="views">
+          {views.map(([key], n) => (
+            <button key={key} aria-pressed={index === n} onClick={() => setIndex(n)}>
+              {key}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

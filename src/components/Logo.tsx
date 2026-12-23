@@ -1,8 +1,7 @@
 export function Logo() {
   return (
-    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <path d="M13 2 24 13 13 24 2 13Z" />
-      <path d="M13 8 18 13 13 18 8 13Z" fill="currentColor" />
+    <svg aria-hidden="true" width="39" height="36" viewBox="0 0 39 36" fill="currentColor">
+      <path d="M0 23 4 10h6L6 23zm8 7L17 1h6l-9 29zm8 5L25 6h6l-9 29zm10-9 4-13h6l-4 13z" />
     </svg>
   );
 }

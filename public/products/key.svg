@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 469">
+<defs><linearGradient id="g" x2=".9" y2="1"><stop stop-color="#121627"/><stop offset="1" stop-color="#273e79"/></linearGradient><g id="pair" fill="#859fff"><rect width="31" height="295" rx="15"/><rect x="43" y="56" width="31" height="208" rx="15" fill="#cbd8ff"/></g></defs>
+<rect width="760" height="469" fill="url(#g)"/>
+<g transform="translate(413,140) skewY(-23)"><use href="#pair"/><use href="#pair" x="86" y="54"/><use href="#pair" x="172" y="82"/><use href="#pair" x="258" y="4"/></g>
+<g fill="white" font-family="Arial,sans-serif" font-weight="900"><text x="50" y="70" font-size="18" letter-spacing="5">BLACK PLUGINS</text><text x="44" y="277" font-size="111" letter-spacing="-7">KEY</text><text x="49" y="361" font-size="70" letter-spacing="-3">DETECT</text></g></svg>

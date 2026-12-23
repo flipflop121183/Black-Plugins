@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 469">
+<defs><radialGradient id="r"><stop stop-color="#ff9a53"/><stop offset=".34" stop-color="#ec4e22"/><stop offset=".7" stop-color="#470d08"/><stop offset="1" stop-color="#170e11"/></radialGradient>
+<g id="ring" fill="none" stroke="#ff7747" stroke-width="3"><circle r="190"/><circle r="183"/><circle r="176"/><circle r="169"/><circle r="162"/><circle r="155"/><circle r="148"/><circle r="141"/></g></defs>
+<rect width="760" height="469" fill="#170e11"/>
+<g transform="translate(530,240)"><circle r="323" fill="url(#r)"/><use href="#ring" transform="scale(1.46)"/><use href="#ring"/><use href="#ring" transform="scale(.68)"/></g>
+<g fill="white" font-family="Arial,sans-serif" font-weight="900"><text x="50" y="70" font-size="18" letter-spacing="5">BLACK PLUGINS</text><text x="40" y="289" font-size="174" letter-spacing="-12">808</text><text x="53" y="365" font-size="62" letter-spacing="23">BASS</text></g></svg>

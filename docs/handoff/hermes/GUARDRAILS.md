@@ -13,6 +13,10 @@
   - **Codex P1 (red):** must be fixed.
   - **Codex P2 (yellow):** optional. Reply on its thread, and include the fix in your next push instead of making a push just for it, unless the owner says otherwise.
 
+## Storefront (`src/`, `public/`, `tests/storefront.py`)
+- The storefront was rebuilt on `main` on 2026-12-22 (commit `170fafa`). Don't change it as a side effect of plugin work.
+- Touch it only when the owner asks, in a separate PR that changes nothing else.
+
 ## Secrets and privacy
 - No signing certificates, Stripe keys, tokens or passwords in the repo, in commits or in PR text. Use CI secrets.
 - Don't publish the owner's personal contact details.

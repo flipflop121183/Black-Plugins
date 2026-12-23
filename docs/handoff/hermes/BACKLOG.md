@@ -6,7 +6,7 @@ Effort is an estimate (S ≤ ½ day, M ≤ 2 days, L > 2 days). Nothing here is 
 | ID | Task | Why it pays | Effort | Status |
 |---|---|---|---|---|
 | H-01 | Get PR #6 merged | Ships two visible fixes already built and green | S | OWNER |
-| H-02 | List BLK-73 on the storefront | Product can't sell while it's invisible | S | IN PR #6 at $49 (owner-set); live Stripe link still OWNER |
+| H-02 | Price and sell BLK-73 on the storefront | It's listed as a preview but can't be bought | S | OWNER |
 | H-03 | Signed + notarised macOS build, signed Windows build | Unsigned plugins are blocked by macOS Gatekeeper and flagged by Windows SmartScreen | M | OWNER |
 | H-04 | Installers (macOS .pkg, Windows .exe/.msi) | Customers need a one-click install into the standard VST3 folder | M | READY after H-03 |
 | H-05 | Licensing / activation | No copy protection or entitlement check exists | L | OWNER |
@@ -23,14 +23,9 @@ Effort is an estimate (S ≤ ½ day, M ≤ 2 days, L > 2 days). Nothing here is 
 - Done when the owner has merged it and `main` CI is green.
 
 **H-02: BLK-73 on the storefront**
-- Add a `products` entry in `src/lib/site.ts` with:
-  - name "BLK-73";
-  - kind "Channel strip";
-  - features taken from `STATE.md`.
-- Use `docs/blk73-editor.png` as the image (copy it to `public/products/`). It is a real interface capture, so it meets the README rule against placeholder art.
-- Price and the Stripe link are **owner decisions**. Leave the checkout URL as a clearly marked placeholder, and keep `checkoutEnabled: false`.
-- Copy must follow the trademark rules in GUARDRAILS.
-- Done when `npm run build` succeeds and a draft PR shows the listing in the Hostinger preview.
+- `main` (commit `170fafa`, 2026-12-22) already lists BLK-73 as a preview in `src/lib/catalog.ts`, with `public/products/blk-73.webp`. It has no price and no checkout.
+- Price, bundle membership and the Stripe link are **owner decisions**. The storefront itself belongs to the owner (see GUARDRAILS): change it only when the owner asks, in its own PR.
+- Done when the owner has set a price and a live link, and the storefront's own tests (`tests/storefront.py`) pass.
 
 **H-03: code signing**
 - **macOS:** Developer ID Application certificate, `codesign` with hardened runtime, `notarytool` submit, then staple.
